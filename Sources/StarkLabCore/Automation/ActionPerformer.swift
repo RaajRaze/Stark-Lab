@@ -1,0 +1,280 @@
+import Foundation
+
+/// The parts of macOS a task needs. The app supplies the real ones; tests fake them.
+public protocol SystemControl: Sendable {
+    /// Runs a fixed script with the user's words as arguments, returning its output.
+    func run(_ script: AutomationScript, arguments: [String]) async throws -> String
+    /// Opens a link, in a particular app if one is given.
+    func open(_ url: URL, using application: InstalledApplication?) async throws
+    /// Fetches the results of Apple's song search.
+    func songSearchResults(from url: URL) async throws -> Data
+    /// If the user has switched it on, double-clicks this song in Music.
+    func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt
+    func shortcutNames() async throws -> [String]
+    func runShortcut(named name: String) async throws
+}
+
+public enum ActionError: LocalizedError, Equatable {
+    /// The user hasn't allowed STARK to control that app.
+    case notAllowed(app: String)
+    case failed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notAllowed(let app):
+            "I'm not allowed to control \(app). Turn it on in System Settings → "
+                + "Privacy & Security → Automation → STARK LAB."
+        case .failed(let reason):
+            reason
+        }
+    }
+}
+
+/// Carries out a task and says what happened.
+///
+/// A reply only claims success after the step has succeeded.
+public struct ActionPerformer: Sendable {
+    private static let volumeStep = 10
+    /// How often, and how long apart, to ask Music whether the song has started.
+    private static let playbackChecks = 8
+    private let checkInterval: Duration
+
+    private let system: any SystemControl
+    private let now: @Sendable () -> Date
+
+    public init(
+        system: any SystemControl, now: @escaping @Sendable () -> Date = { Date() },
+        checkInterval: Duration = .milliseconds(500)
+    ) {
+        self.system = system
+        self.now = now
+        self.checkInterval = checkInterval
+    }
+
+    public func perform(_ action: AssistantAction, catalog: ApplicationCatalog) async throws -> String {
+        // Don't act if the user has already stopped or replaced this request.
+        try Task.checkCancellation()
+        switch action {
+        case .music(let request):
+            return try await music(request, catalog: catalog)
+        case .webSearch(let query, let site, let browser):
+            let place = site == .youTube ? "YouTube" : "the web"
+            let used = try await open(WebAddress.search(query, on: site), in: browser, catalog: catalog)
+            return "Searching \(place) for “\(query)”\(used)."
+        case .website(let address, let browser):
+            let used = try await open(WebAddress.site(address), in: browser, catalog: catalog)
+            return "Opened \(address)\(used)."
+        case .map(let place, let directions):
+            try await open(WebAddress.map(place, directions: directions), in: nil, catalog: catalog)
+            return directions ? "Showing directions to \(place)." : "Showing \(place) on the map."
+        case .note(let text):
+            _ = try await system.run(.newNote, arguments: [Self.html(text)])
+            return "I made a note: \(text)"
+        case .reminder(let title, let due):
+            return try await remind(title, due)
+        case .volume(let change):
+            return try await volume(change)
+        case .shortcut(let name):
+            return try await shortcut(name)
+        }
+    }
+
+    /// Returns " in Safari" or nothing, for the reply.
+    @discardableResult
+    private func open(_ url: URL?, in browser: String?, catalog: ApplicationCatalog) async throws -> String {
+        guard let url else { throw ActionError.failed("I couldn't make a link for that.") }
+        guard let browser else {
+            try await system.open(url, using: nil)
+            return ""
+        }
+        guard case .found(let application) = catalog.match(browser) else {
+            throw ActionError.failed("I couldn't find \(browser.capitalized) on this Mac.")
+        }
+        try await system.open(url, using: application)
+        return " in \(application.name)"
+    }
+
+    private func music(_ request: MusicAction, catalog: ApplicationCatalog) async throws -> String {
+        func run(_ script: AutomationScript, _ arguments: [String] = []) async throws -> String {
+            try await system.run(script, arguments: arguments)
+        }
+        /// "Title<tab>Artist" from a script, as words.
+        func described(_ output: String) -> String? {
+            let parts = output.split(separator: "\t").map(String.init)
+            guard let title = parts.first else { return nil }
+            return parts.count > 1 ? "\(title) by \(parts[1])" : title
+        }
+
+        switch request {
+        case .resume:
+            _ = try await run(.musicResume)
+            return "Playing."
+        case .pause:
+            _ = try await run(.musicPause)
+            return "Paused."
+        case .next:
+            _ = try await run(.musicNext)
+            return "Skipped to the next song."
+        case .previous:
+            _ = try await run(.musicPrevious)
+            return "Went back a song."
+        case .anything:
+            let output = try await run(.musicAnything)
+            if output == "EMPTY" {
+                return "Your Music library has no songs, so I couldn't play one. "
+                    + "Add some music to your library first."
+            }
+            return described(output).map { "Playing \($0)." } ?? "I asked Music to shuffle your library."
+        case .song(let title, let artist):
+            var song = try await findSong(title: title, artist: artist)
+            // "Stand By Me" has "by" in its title, not before an artist.
+            if song == nil, let artist {
+                song = try await findSong(title: "\(title) by \(artist)", artist: nil)
+            }
+            if let song {
+                try Task.checkCancellation()
+                _ = try await run(.musicPlayTrack, [song.id])
+                return song.artist.isEmpty ? "Playing \(song.title)." : "Playing \(song.title) by \(song.artist)."
+            }
+            // Only library songs can be started directly. Others are shown in Music.
+            let asked = artist.map { "“\(title)” by “\($0)”" } ?? "“\(title)”"
+            guard let listed = try await catalogSong(title: title, artist: artist) else {
+                return "I couldn't find \(asked) in your Music library or in Apple's song search."
+            }
+            try await openInMusic(listed, catalog: catalog)
+            return try await startInMusic(listed, asked: asked)
+        case .search(let term):
+            guard let top = try await searchCatalog(term).first else {
+                return "Apple's song search found nothing for “\(term)”."
+            }
+            try await openInMusic(top, catalog: catalog)
+            return "I asked Music to open \(top.title) by \(top.artist), Apple's top match for "
+                + "“\(term)”. Press Play there."
+        case .playlist(let name):
+            let output = try await run(.musicPlaylist, [name])
+            return output == "NOTFOUND"
+                ? "I couldn't find a playlist called “\(name)”."
+                : "Playing the playlist \(output)."
+        }
+    }
+
+    private func findSong(title: String, artist: String?) async throws -> LibrarySong? {
+        let output = try await system.run(.musicFind, arguments: [SongMatcher.searchText(for: title)])
+        return SongMatcher.best(among: LibrarySong.list(from: output), title: title, artist: artist)
+    }
+
+    private func searchCatalog(_ term: String) async throws -> [CatalogSong] {
+        try Task.checkCancellation()
+        guard let url = AppleMusicCatalog.searchURL(term: term) else {
+            throw ActionError.failed("I couldn't make a song search for that.")
+        }
+        return try AppleMusicCatalog.songs(from: await system.songSearchResults(from: url))
+    }
+
+    /// The catalogue song that was meant. As in the library, a different artist's
+    /// song is never substituted.
+    private func catalogSong(title: String, artist: String?) async throws -> CatalogSong? {
+        func choose(_ songs: [CatalogSong], title: String, artist: String?) -> CatalogSong? {
+            let candidates = songs.enumerated().map {
+                LibrarySong(id: String($0.offset), title: $0.element.title, artist: $0.element.artist)
+            }
+            return SongMatcher.best(among: candidates, title: title, artist: artist)
+                .flatMap { Int($0.id) }.map { songs[$0] }
+        }
+        for term in AppleMusicCatalog.searchTerms(title: title, artist: artist) {
+            if let song = choose(try await searchCatalog(term), title: title, artist: artist) {
+                return song
+            }
+        }
+        // "Stand By Me" has "by" in its title, not before an artist.
+        guard let artist else { return nil }
+        let whole = "\(title) by \(artist)"
+        return choose(try await searchCatalog(whole), title: whole, artist: nil)
+    }
+
+    /// Tries to start a catalogue song that Music has been asked to show.
+    /// "Playing" is said only if Music reports that this song is playing.
+    private func startInMusic(_ song: CatalogSong, asked: String) async throws -> String {
+        let name = "\(song.title) by \(song.artist)"
+        let opened = "\(asked) isn't in your Music library. I asked Music to open \(name)."
+        switch try await system.autoPlay(songTitled: song.title) {
+        case .off:
+            return "\(opened) Press Play there."
+        case .needsPermission:
+            return "\(opened) Auto-play needs Accessibility permission, so press Play there."
+        case .notClicked(let reason):
+            return "\(opened) I couldn't start it automatically: \(reason) Press Play there."
+        case .clicked:
+            var musicIsPlaying = false
+            for _ in 0..<Self.playbackChecks {
+                try await Task.sleep(for: checkInterval)
+                // Music may refuse to describe a streaming song; that isn't a failure.
+                let output = (try? await system.run(.musicNowPlaying, arguments: [])) ?? ""
+                try Task.checkCancellation()
+                let status = AutoPlay.isPlaying(output, title: song.title)
+                if status.thisSong { return "Playing \(name)." }
+                musicIsPlaying = status.playing
+            }
+            return musicIsPlaying
+                ? "I double-clicked \(name). Music is playing, but I couldn't confirm it's that song."
+                : "I double-clicked \(name), but I couldn't confirm it started. If it didn't, press Play."
+        }
+    }
+
+    private func openInMusic(_ song: CatalogSong, catalog: ApplicationCatalog) async throws {
+        // Naming the app means the link can't open in a browser instead.
+        guard case .found(let music) = catalog.match("Music") else {
+            throw ActionError.failed("I couldn't find the Music app on this Mac.")
+        }
+        try Task.checkCancellation()
+        try await system.open(song.link, using: music)
+    }
+
+    private func remind(_ title: String, _ due: ReminderTime?) async throws -> String {
+        let moment = now()
+        guard let due, let date = due.date(from: moment) else {
+            _ = try await system.run(.newReminder, arguments: [title, ""])
+            return "I added the reminder “\(title)” with no alert time."
+        }
+        let seconds = max(Int(date.timeIntervalSince(moment).rounded()), 1)
+        _ = try await system.run(.newReminder, arguments: [title, String(seconds)])
+        let when = date.formatted(.dateTime.weekday(.wide).hour().minute())
+        return "I'll remind you: \(title), \(when)."
+    }
+
+    private func volume(_ change: VolumeChange) async throws -> String {
+        switch change {
+        case .up, .down:
+            let step = change == .up ? Self.volumeStep : -Self.volumeStep
+            let level = try await system.run(.volumeStep, arguments: [String(step)])
+            return "Volume \(level) percent."
+        case .set(let level):
+            _ = try await system.run(.volumeSet, arguments: [String(level)])
+            return "Volume set to \(level) percent."
+        case .mute:
+            _ = try await system.run(.volumeMute, arguments: ["true"])
+            return "Muted."
+        case .unmute:
+            _ = try await system.run(.volumeMute, arguments: ["false"])
+            return "Sound is back on."
+        }
+    }
+
+    private func shortcut(_ name: String) async throws -> String {
+        let all = try await system.shortcutNames()
+        // Whole names only; case doesn't matter.
+        guard let match = all.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+            return "I couldn't find a shortcut called “\(name)”. Check its name in the Shortcuts app."
+        }
+        try Task.checkCancellation()
+        try await system.runShortcut(named: match)
+        return "Ran the shortcut \(match)."
+    }
+
+    /// Notes treats a note's body as HTML.
+    static func html(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+}

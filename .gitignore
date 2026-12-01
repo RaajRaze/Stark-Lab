@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+*.xcodeproj
+xcuserdata/
+
+# Secrets: API keys belong in the Keychain, never in the repository.
+.env
+.env.*
+*.secret

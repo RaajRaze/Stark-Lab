@@ -1,0 +1,269 @@
+import StarkLabCore
+import SwiftUI
+
+/// The companion window for the MacBook screen.
+struct ControlPanelView: View {
+    @Environment(AssistantSession.self) private var session
+    @Environment(DisplayCoordinator.self) private var displays
+    @Environment(SystemSpeechInput.self) private var speechInput
+    @Environment(SystemSpeechOutput.self) private var speechOutput
+    @Environment(ClapListener.self) private var clapListener
+    @Environment(MusicAutoPlayer.self) private var autoPlayer
+    @Environment(IntelligenceMonitor.self) private var intelligence
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                status
+                voicePanel
+                clapPanel
+                autoPlayPanel
+                commandPanel
+                statePanel
+                displayPanel
+            }
+            .padding(16)
+        }
+        .scrollIndicators(.never)
+        .background(
+            LinearGradient(colors: [Theme.navy, Theme.background], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private var status: some View {
+        HStack(spacing: 14) {
+            ReactorView(state: session.state, framesPerSecond: 20)
+                .frame(width: 84, height: 84)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.state.title)
+                    .font(Theme.display(18))
+                    .tracking(4)
+                    .foregroundStyle(Theme.textPrimary)
+                Text(session.isPreviewing ? "Animation preview" : session.state.caption)
+                    .font(Theme.readout(10.5))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var statePanel: some View {
+        HUDPanel(title: "STATE PREVIEW") {
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                GridRow {
+                    stateButton(.idle)
+                    stateButton(.listening)
+                }
+                GridRow {
+                    stateButton(.thinking)
+                    stateButton(.speaking)
+                }
+            }
+        }
+    }
+
+    private func stateButton(_ state: AssistantState) -> some View {
+        Button {
+            session.preview(state)
+        } label: {
+            Text(state.title).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(HUDButtonStyle(isSelected: session.state == state))
+        .accessibilityAddTraits(session.state == state ? .isSelected : [])
+    }
+
+    private var commandPanel: some View {
+        HUDPanel(title: "COMMAND INPUT") {
+            ComposerView()
+            if let last = session.messages.last {
+                Text(last.text)
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            note("Try “open Apple Music and play a song”, “search for black holes”, "
+                + "“remind me to call mum at 6 pm” or “open Safari”.")
+            note(intelligence.status.explanation)
+            HStack {
+                Spacer(minLength: 8)
+                Button("CLEAR", action: session.clearConversation)
+                    .buttonStyle(HUDButtonStyle())
+                    .disabled(session.messages.isEmpty)
+            }
+        }
+    }
+
+    private var voicePanel: some View {
+        @Bindable var speechOutput = speechOutput
+        return HUDPanel(title: "VOICE") {
+            Button(action: session.toggleListening) {
+                Label(session.isRecording ? "SEND  ⌘L" : "TALK  ⌘L",
+                      systemImage: session.isRecording ? "mic.fill" : "mic")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(HUDButtonStyle(isSelected: session.isRecording))
+            .disabled(!session.canListen)
+
+            if session.isRecording {
+                note(session.liveTranscript.isEmpty
+                    ? "Speak now. I'll send it when you pause."
+                    : "“\(session.liveTranscript)”")
+            } else {
+                note(voiceHelp)
+            }
+
+            Toggle("Speak replies aloud", isOn: $speechOutput.isEnabled)
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            Picker("Voice", selection: $speechOutput.voiceIdentifier) {
+                ForEach(speechOutput.voices, id: \.identifier) { voice in
+                    Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
+                }
+            }
+            .disabled(!speechOutput.isEnabled)
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var autoPlayPanel: some View {
+        @Bindable var autoPlayer = autoPlayer
+        return HUDPanel(title: "MUSIC AUTO-PLAY") {
+            Toggle("Press play in Music for me", isOn: $autoPlayer.isEnabled)
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            if !autoPlayer.isEnabled {
+                note("Off. Songs outside your library open in Music and you press Play.")
+            } else if autoPlayer.hasPermission {
+                note("On. STARK double-clicks the song's title in Music. Don't use the mouse for a few seconds.")
+            } else {
+                note("Needs permission: System Settings → Privacy & Security → Accessibility → STARK LAB. "
+                    + "If it's already listed after a rebuild, remove it and add it again.")
+            }
+            if let attempt = autoPlayer.lastAttempt {
+                note("Last attempt: \(attempt)")
+                    .textSelection(.enabled)
+            }
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var clapPanel: some View {
+        @Bindable var clapListener = clapListener
+        return HUDPanel(title: "CLAP TO RETURN") {
+            Toggle("Return when I clap twice", isOn: $clapListener.isEnabled)
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            Picker("Sensitivity", selection: $clapListener.sensitivity) {
+                ForEach(ClapDetector.Sensitivity.allCases) { level in
+                    Text(level.rawValue.capitalized).tag(level)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!clapListener.isEnabled)
+            note(clapHelp)
+            if clapListener.isEnabled {
+                note("Single claps heard: \(clapListener.clapsHeard)")
+                    .monospacedDigit()
+                if let result = clapListener.lastResult {
+                    note("Last double sound: \(result)")
+                }
+            }
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var clapHelp: String {
+        switch clapListener.status {
+        case .off:
+            "Off. Turning this on keeps the microphone open so claps can be heard from any app."
+        case .waitingForPermission:
+            "Waiting for you to allow the microphone."
+        case .listening:
+            "The microphone is on. The last few seconds are held in memory to check for claps. Nothing is saved or sent."
+        case .paused:
+            "Paused while you talk, or while the screen is locked or asleep."
+        case .notAllowed:
+            "The microphone isn't allowed. Check System Settings → Privacy & Security → Microphone."
+        case .failed(let reason):
+            "Couldn't listen: \(reason) Switch this off and on to try again."
+        }
+    }
+
+    private var voiceHelp: String {
+        switch speechInput.availability {
+        case .willAsk:
+            "The first time, macOS asks to allow speech recognition and the microphone."
+        case .ready:
+            "Push-to-talk uses the microphone only while you're talking. Speech is recognised on this Mac."
+        case .notAllowed:
+            "Voice input isn't allowed. Check System Settings → Privacy & Security → "
+                + "Microphone and Speech Recognition."
+        case .unavailable:
+            "On-device speech recognition isn't available on this Mac."
+        }
+    }
+
+    private var displayPanel: some View {
+        HUDPanel(title: "DISPLAYS", trailing: "\(displays.displays.count) CONNECTED") {
+            ForEach(displays.displays) { display in
+                displayRow(display)
+            }
+            if displays.displays.count < 2 {
+                note("Connect an external monitor and the stage will move to it automatically.")
+            } else if !NSScreen.screensHaveSeparateSpaces {
+                note("“Displays have separate Spaces” is off, so the stage stays windowed.")
+            }
+            HStack(spacing: 8) {
+                Button(action: displays.toggleStageFullScreen) {
+                    Text(displays.isStageFullScreen ? "EXIT FULL SCREEN" : "FULL SCREEN")
+                        .frame(maxWidth: .infinity)
+                }
+                Button(action: displays.arrange) {
+                    Text("ARRANGE").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(HUDButtonStyle())
+            Button(action: displays.showStage) {
+                Text("BRING STAGE FORWARD").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(HUDButtonStyle())
+        }
+    }
+
+    private func displayRow(_ display: DisplayDescriptor) -> some View {
+        let isStage = displays.plan?.stage.id == display.id
+        return HStack(spacing: 10) {
+            Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
+                .foregroundStyle(isStage ? Theme.cyan : Theme.textSecondary)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(display.name)
+                    .font(Theme.body(12))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                Text("\(Int(display.frame.width)) × \(Int(display.frame.height)) pt")
+                    .font(Theme.readout(10))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            Spacer(minLength: 6)
+            Button(isStage ? "STAGE" : "USE") {
+                displays.moveStage(to: display.id)
+            }
+            .buttonStyle(HUDButtonStyle(isSelected: isStage))
+            .disabled(isStage)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.body(11))
+            .foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

@@ -1,0 +1,99 @@
+import AppKit
+import StarkLabCore
+import SwiftUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    private let voiceSignal = VoiceSignal()
+    private let clapListener = ClapListener()
+    private let autoPlayer = MusicAutoPlayer()
+    private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
+    private lazy var speechInput = SystemSpeechInput(signal: voiceSignal)
+    private lazy var session = AssistantSession(
+        // Commands are matched first; anything else goes to the on-device model.
+        responder: CommandResponder(
+            opener: WorkspaceApplicationOpener(),
+            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer)),
+            installed: { ApplicationScanner.standard.scan() },
+            fallback: ModelResponder(model: AppleLanguageModel())),
+        voice: speechOutput, input: speechInput)
+    private let intelligence = IntelligenceMonitor()
+    private let monitor = SystemMonitor()
+    private let displays = DisplayCoordinator()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        NSApp.mainMenu = MainMenu.make(target: self)
+
+        displays.start(
+            stage: StageView()
+                .environment(session)
+                .environment(monitor)
+                .environment(intelligence)
+                .environment(speechInput)
+                .environment(speechOutput)
+                .environment(voiceSignal)
+                .environment(clapListener)
+                .environment(displays.stageActivity),
+            control: ControlPanelView()
+                .environment(session)
+                .environment(displays)
+                .environment(intelligence)
+                .environment(speechInput)
+                .environment(speechOutput)
+                .environment(voiceSignal)
+                .environment(clapListener)
+                .environment(autoPlayer)
+                .environment(displays.controlActivity))
+        monitor.start()
+        clapListener.onDoubleClap = { [displays] in displays.bringForward() }
+        // Push-to-talk and clap listening take turns with the microphone.
+        speechInput.onCaptureChange = { [clapListener] in clapListener.setPaused(.recording, $0) }
+        clapListener.start()
+        NSApp.activate()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // Permissions may have been changed in System Settings.
+        speechInput.refreshAvailability()
+        clapListener.userIsPresent()
+        autoPlayer.refreshPermission()
+        intelligence.refresh()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { displays.showStage() }
+        return true
+    }
+
+    // MARK: - Menu actions
+
+    @objc func previewState(_ sender: NSMenuItem) {
+        guard let state = sender.representedObject as? String,
+              let value = AssistantState(rawValue: state) else { return }
+        session.preview(value)
+    }
+
+    @objc func talk(_ sender: Any?) { session.toggleListening() }
+    @objc func stopAssistant(_ sender: Any?) { session.stop() }
+    @objc func clearConversation(_ sender: Any?) { session.clearConversation() }
+    @objc func toggleStageFullScreen(_ sender: Any?) { displays.toggleStageFullScreen() }
+    @objc func moveStageToNextDisplay(_ sender: Any?) { displays.moveStageToNextDisplay() }
+    @objc func arrangeWindows(_ sender: Any?) { displays.arrange() }
+    @objc func showStage(_ sender: Any?) { displays.bringForward() }
+    @objc func showControlPanel(_ sender: Any?) { displays.showControlPanel() }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(moveStageToNextDisplay) {
+            return displays.displays.count > 1
+        }
+        if menuItem.action == #selector(previewState) {
+            menuItem.state = menuItem.representedObject as? String == session.state.rawValue ? .on : .off
+        }
+        return true
+    }
+}

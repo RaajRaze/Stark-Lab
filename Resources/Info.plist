@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>StarkLab</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.starklab.assistant</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>STARK LAB</string>
+    <key>CFBundleDisplayName</key>
+    <string>STARK LAB</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>STARK LAB uses the microphone while you use push-to-talk. If you turn on clap-to-return, it also listens for two claps until you turn it off.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>STARK LAB turns your speech into text on this Mac so it can follow spoken commands.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>STARK LAB controls apps such as Music, Notes and Reminders only to carry out commands you give it.</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+</dict>
+</plist>

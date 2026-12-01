@@ -1,0 +1,287 @@
+# Architecture
+
+## Modules
+
+```
+StarkLab (app: SwiftUI + AppKit)  ──depends on──▶  StarkLabCore (logic, no UI)
+```
+
+### StarkLabCore
+
+| File | Responsibility |
+|---|---|
+| `AssistantState` | Idle, listening, thinking, speaking |
+| `AssistantSession` | Conversation and state machine; cancels superseded work |
+| `AssistantResponder` | Protocol for producing replies, plus an offline stand-in |
+| `Intelligence/ModelResponder` | Instructions, history trimming on overflow, error replies |
+| `Intelligence/ConversationContext` | Chooses which recent exchanges the model sees |
+| `Intelligence/PlainText` | Strips formatting before display and speech |
+| `Voice/SpeechProtocols` | Speech input and output interfaces, plus silent timed output |
+| `Voice/SpeechEndpointDetector` | Decides when the speaker has finished |
+| `Voice/ClapDetector` | Finds the timing and shape of a double clap |
+| `Voice/ClapVerifier` | Rules out keypresses, clicks and non-clap sounds |
+| `Automation/CommandParser` | Rule-based recognition of commands and "open X and …" |
+| `Automation/ActionParser` | Phrasings for each skill |
+| `Automation/ActionPerformer` | Carries out a task and words the result |
+| `Automation/SongMatcher` | Chooses a track from what was asked for |
+| `Automation/AppleMusicCatalog` | Apple song search and safe Music links |
+| `Automation/AutoPlay` | Which on-screen title to click, and reading playback state |
+| `Automation/AutomationScript` | The fixed AppleScripts |
+| `Automation/ReminderTime`, `WebAddress` | Alert times; safe web and map links |
+| `Automation/InstalledApplications` | Scans app folders and matches spoken names |
+| `Automation/CommandResponder` | Runs a recognised command; passes other messages on |
+| `ConversationMessage` | One transcript entry |
+| `ReactorDynamics` | Per-state motion profiles, easing, phase integration |
+| `DisplayPlan` | Chooses the stage screen and the control screen |
+| `StageLayout` | Responsive layout mode and scale |
+
+### StarkLab
+
+| Folder | Responsibility |
+|---|---|
+| `App` | Entry point, app delegate, menu bar |
+| `Windows` | Window creation, placement, full screen, hot-plug, visibility |
+| `Stage` | Main display: header, telemetry, layout |
+| `Reactor` | `Canvas` reactor, colour, backdrop and particles |
+| `Conversation` | Transcript and composer |
+| `Control` | Companion window |
+| `DesignSystem` | Colour, type, panel and button styles |
+| `System` | Live CPU, memory, thermal and uptime readings |
+| `Automation` | Opens apps and links; runs `osascript` and `shortcuts` |
+| `Voice` | On-device recognition, speech synthesis, live voice level |
+| `Intelligence` | Apple's Foundation Models adapter and availability |
+
+## Request flow
+
+```
+microphone or keyboard → AssistantSession → CommandResponder
+                                              ├─ open command → installed apps → NSWorkspace
+                                              └─ otherwise → ModelResponder → Apple model
+                                            reply → SystemSpeechOutput
+```
+
+## Voice
+
+- `requiresOnDeviceRecognition` is always set. If neither your language nor US
+  English can be recognised on the Mac, voice input is unavailable. There is no
+  server fallback.
+- Starting anything new stops speech and recording first, so STARK doesn't hear
+  itself.
+- Audio and recognition callbacks are created in `RecordingPipeline`, outside any
+  actor. Created inside main-actor code, Swift 6 would stop the app when they ran
+  on a background thread.
+- The reactor follows microphone loudness while listening and pulses on each
+  spoken word. The word pulse is timing, not measured speaker volume.
+
+## Clap to return
+
+`ClapListener` owns a separate audio engine that runs only while the user has the
+feature on. `ClapDetector` looks for a loud, bright sound that fades quickly. A
+double clap is exactly two, with quiet before and after.
+
+- It's off by default. It stops for push-to-talk, screen sleep, screen lock, system
+  sleep and user switching. An open microphone holds a macOS assertion that
+  prevents idle system sleep, so stopping with the screen matters.
+- Samples are examined in the audio callback and never stored.
+- Lock and unlock use macOS notification names that Apple doesn't document. If one
+  is missed, becoming the active app clears the pause.
+- `DisplayCoordinator.bringForward` activates the app and also asks macOS to open
+  it. When tested from a timer with Calculator in front, STARK LAB came forward
+  after over a minute in the background, and when hidden or minimised.
+- **Don't test activation with a menu command driven by background automation.**
+  Such a tool may keep the other app in front, which looks like a failure.
+- A pair with the right shape must then pass two checks. It's ignored if a key or
+  mouse button was used during or just before it. `CGEventSource` gives only the
+  time since the last input, needs no permission (checked from a separate app
+  without input-monitoring access) and never says which key.
+- It must also sound like clapping to Apple's `SNClassifySoundRequest`
+  (0.5 s window), scoring above any of knock, tap, thud, typing or door, and above
+  a minimum set by the sensitivity. If the check can't run, nothing happens.
+- Why: the user found spacebar taps and knocks on a wall or table triggered the
+  first version, which judged only shape and timing. Generated test sounds had
+  not shown this.
+- To do this, the last 3 seconds of audio are held in memory and overwritten.
+  Nothing is written to disk. Verdicts and sound-label scores are logged.
+- The detector is tested with generated audio. The recogniser accepted two of
+  Apple's clap loops (51% and 59%) and rejected five synthesised speech
+  recordings. Those aren't the user's claps or knocks.
+
+## On-device model
+
+- Each request builds a new model session from the app's transcript. Only completed
+  exchanges are sent, within a character budget; older ones are dropped if the
+  model reports that the context is too long.
+- The model is small and sensitive to instruction wording. A loose description of
+  the `open` command made it invent commands, and a cautious version made it refuse
+  simple questions. **Re-test against the real model after editing
+  `ModelResponder.instructions`.** Unit tests use a fake model and can't catch this.
+- Keep the internet limit narrow. A broad "live information" rule made it refuse
+  to explain photosynthesis or electrolysis, and a three-sentence cap cut detailed
+  answers short. The instructions now allow longer explanations and name only
+  today's weather, today's news and current prices as needing the internet.
+- With the current wording, two runs of a short manual question set explained the
+  science questions, declined weather and news, and claimed no actions. That's a
+  small sample. Seen in those runs: one garbled sentence in an electrolysis answer,
+  and suggestions such as "You can open Chrome" or "open the email app", which
+  mean you would do it yourself. **Check study answers against a reliable source.**
+- It has also suggested saying "open Downloads", which can't work. The "not found"
+  reply explains that only apps can be opened.
+
+## Automation safety
+
+Actions are limited to opening installed apps and the cases of `AssistantAction`.
+At the user's request, any installed app can be opened, including sensitive ones
+such as Terminal and Passwords.
+
+- Only apps found by `ApplicationScanner` can be opened. Typed or spoken text is
+  only compared with names, never used as an app path, and names aren't guessed.
+- **AppleScripts are fixed text. User words are passed only as arguments.** Never
+  build a script or a shell command by inserting them. `osascript` and
+  `shortcuts` are run directly with an argument list, with no shell.
+- Web links are built with percent-encoding, and website names must be plain domains.
+- Shortcuts run only on an exact (case-insensitive) name from the user's own list.
+  What a shortcut does is up to the user, and STARK doesn't ask for confirmation.
+- No built-in task sends anything to another person or deletes anything. **Add a
+  confirmation step before adding one that does.**
+- An unknown "open X and <task>" does nothing at all, rather than half of it.
+- Only the user's newest message can trigger an action. Replies, including the
+  model's, are never parsed. Commands use fixed rules, not the model, because the
+  model has invented commands in testing.
+- Replies claim success only after a step succeeds. Stop prevents a pending task
+  and ends a running script, but can't undo one that has already acted.
+- macOS leaves Safari out of folder listings, so the scanner adds it explicitly.
+
+## Music
+
+`musicFind` returns library tracks whose titles contain the text, `SongMatcher`
+chooses one, and `musicPlayTrack` plays it by persistent ID. The choice is made in
+Swift so it can be tested. The first version required the whole spoken artist text
+to appear in the track's artist field, which fails for multi-artist tracks.
+
+**Songs outside the library open in the Music app.** `AppleMusicCatalog` queries
+Apple's song search (`itunes.apple.com/search`), `SongMatcher` picks a result by the
+same artist rule as for the library, and the song's page is opened with Music named
+explicitly, so it can't go to a browser. The user presses Play.
+
+- The user first chose this over automatic playback, then asked to try auto-play
+  (see below). They also didn't want the browser, used by the previous version.
+  Before that, a `music://…/search` link showed no results in Music.
+- This is the only network request in STARK's own code. It uses an ephemeral
+  session and needs no key. Apple's archived Search API page states no price or
+  rate limit, so don't assume either.
+- The link in the reply is untrusted: only an `https://music.apple.com` song or
+  album-track address is accepted, and the `music://` link is rebuilt from it.
+- Searches are tried from most to least specific, at most four per request.
+- Replies say STARK *asked* Music to open the page, because it can't see whether
+  Music showed it.
+
+AppleScript only reaches the user's library. Playing any catalogue song would need
+another route, such as MusicKit, which needs developer setup. Whether a free
+developer account is enough wasn't confirmed. Computer-use tools are blocked from
+the Music app, so its screen has to be checked by the user.
+
+## Music auto-play (experimental)
+
+At the user's request, after opening a song page `MusicAutoPlayer` reads Music's
+focused window through the Accessibility API and double-clicks the song title.
+
+- Off by default. It needs a permission only the user can grant, which is broader
+  than this feature uses.
+- It clicks a title only when one choice is clear (`AutoPlay.choose`), skips
+  toolbars (the now-playing title), requires Music to be frontmost, and checks that
+  the screen point belongs to Music's process. Keep these checks.
+- Success is claimed only if `musicNowPlaying` reports that title. Music may not
+  describe streaming tracks, in which case the reply says it couldn't confirm.
+- **Written without seeing Music's interface.** Computer-use tools are blocked from
+  Music, and the developer didn't work around that by inspecting it another way.
+  Whether Music exposes the title this way is unknown. "Last attempt" reports only
+  counts, which the user can pass on.
+- Ad-hoc signing means each rebuild invalidates the Accessibility grant. A stable
+  signing identity would fix that.
+
+## Decisions
+
+**Swift Package, not an Xcode project.** It builds with the Command Line Tools,
+keeps project configuration readable, and still opens in Xcode.
+`scripts/build-app.sh` assembles and ad-hoc signs the `.app`.
+
+**AppKit lifecycle with SwiftUI content.** Placing windows on specific screens and
+handling full-screen transitions needs direct `NSWindow` control. macOS can't
+cleanly move a full-screen window, so `DisplayCoordinator` exits full screen,
+moves the window, then enters again.
+
+**One source of truth.** `AssistantSession` owns the state. Both windows observe
+the same instance, so they can't disagree.
+
+**Integrated animation phase.** `time × speed` would make rings jump when the speed
+changes. `ReactorDynamics` accumulates phase and eases between profiles. Colour is
+derived from the blended profile, so it eases too.
+
+**Canvas, not Metal shaders.** The Command Line Tools have no Metal shader compiler.
+
+**No invented data.** Telemetry is read from the system, and module status reflects
+real availability. The signal is simulated only in preview mode, which is labelled.
+
+## Performance
+
+Measured on an A18 Pro MacBook with 8 GB, built-in display, release build.
+Figures are the app's own average CPU as a percentage of one core. They exclude
+the system's window compositor. They were taken before voice and the model were
+added, and haven't been repeated.
+
+| Condition | CPU |
+|---|---|
+| Idle, both windows visible | about 21% |
+| Speaking preview | 25–28% (sampled before only the header spacing changed) |
+| App hidden | about 4% |
+
+Measures taken so far:
+
+- Background particles use `CAEmitterLayer`. An earlier full-screen `Canvas`
+  version took idle use to about 42%.
+- The idle reactor is capped at 24 fps and the control window's reactor at 20 fps.
+- Reactor animation pauses when its window can't be seen.
+
+A larger external display has not been measured and will probably cost more. If it
+matters, the next step is to move the reactor's static and rotating rings into Core
+Animation layers.
+
+## Not yet verified
+
+On 1 December 2026, after being given a list of features still to test, the user
+reported "Everything works". They didn't say which items they tried, so the list
+below is kept as the record of what hasn't been confirmed one by one.
+
+- **Auto-play isn't specifically confirmed.** That covers finding the title in
+  Music, the double-click and the playback check. The selection rules and replies are tested with fakes.
+- **Claps after the stricter checks:** that real claps are still accepted, and that
+  the user's spacebar, wall and table knocks are now ignored.
+- **Music.** On 30 November 2026 the user confirmed that searching for Which One
+  opens its page in the Music app. Other songs' pages haven't been checked. In an
+  earlier test, two song requests returned "not in your library", so the first
+  lookup script ran. Playing a matched library track hasn't been observed.
+- **Music, Notes and Reminders tasks.** Their scripts compile against the apps and
+  the logic is tested with a fake system, but they haven't run, because macOS
+  permission is the user's to give. The Apple Music search link, Maps, YouTube and
+  running a real shortcut haven't run either. Volume, the shortcut name check and
+  a Safari search were run in the app (the results page wasn't inspected).
+- Returning from another app that is in full screen, and screen sleep and lock
+  pausing.
+- **Real microphone input.** Recording and recognition have not run live; they need
+  permission granted by the user. The session logic around them is tested with a
+  fake microphone.
+- Placement, automatic full screen and hot-plug with a **physical external
+  monitor**. The screen-assignment rules are unit tested, and the stage layout was
+  checked with off-screen renders at 1920 × 1080 and 2560 × 1440.
+- Reduce Motion behaviour has not been checked on screen.
+
+## Next milestones
+
+1. **Stable code signing,** so permissions survive rebuilds.
+2. **Streaming replies,** speaking sentence by sentence to shorten the wait. The
+   responder protocol would need to return a sequence of text pieces.
+3. **A global talk shortcut,** so you can talk while another app is in front.
+4. **Three.js views.** A separate `WKWebView` module with Three.js bundled locally,
+   with typed messages between Swift and JavaScript.
+5. **More Mac automation.** Extend `LocalCommand`, keeping these safety rules and adding
+   confirmation where needed.
