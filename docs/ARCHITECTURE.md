@@ -73,6 +73,15 @@ microphone or keyboard → AssistantSession → CommandResponder
 - Audio and recognition callbacks are created in `RecordingPipeline`, outside any
   actor. Created inside main-actor code, Swift 6 would stop the app when they ran
   on a background thread.
+- **Global shortcut (added 2 December 2026).** `GlobalTalkShortcut` registers ⌃⌥Space
+  as a Carbon hot key (`RegisterEventHotKey`), which needs no Accessibility or Input
+  Monitoring permission and delivers only that combination. Each press calls
+  `toggleListening()`, the same as ⌘L. It doesn't activate the app; `ListeningIndicator` shows a floating, non-activating,
+  mouse-transparent `NSPanel` (LISTENING with the live transcript and level bars, then
+  THINKING) and plays system sounds Tink/Pop at 40% volume while STARK LAB is in the
+  background. The start sound could in principle be picked up by the microphone. The combination
+  registered cleanly on the developer's Mac; if another app owns it, the control window
+  shows the macOS error code. It can be switched off (`talkFromAnyApp` in defaults).
 - The reactor follows microphone loudness while listening and pulses on each
   spoken word. The word pulse is timing, not measured speaker volume.
 
@@ -286,6 +295,9 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **Global talk shortcut (added 2 December 2026).** The user reported it works, with the
+  badge, from another app. Not checked: a second display, a full-screen app's Space, and
+  whether the start sound is ever transcribed.
 - **Routines (added 1 December 2026).** In the app, the Study mode example ran both
   steps, and the editor rejected an invalid routine. Saving a new routine, editing,
   deleting and starting one by voice haven't been tried in the app.
@@ -294,8 +306,10 @@ On 1 December 2026, after being given a list of features still to test, the user
 reported "Everything works". They didn't say which items they tried, so the list
 below is kept as the record of what hasn't been confirmed one by one.
 
-- **Auto-play isn't specifically confirmed.** That covers finding the title in
-  Music, the double-click and the playback check. The selection rules and replies are tested with fakes.
+- **Auto-play:** the user reported on 2 December 2026 that it works ("Music auto play
+  works"), without saying which songs they tried. Songs whose page lists several close
+  matches, and the "didn't click" path, haven't been confirmed. The selection rules and
+  replies are tested with fakes.
 - **Claps after the stricter checks:** that real claps are still accepted, and that
   the user's spacebar, wall and table knocks are now ignored.
 - **Music.** On 30 November 2026 the user confirmed that searching for Which One
@@ -327,7 +341,8 @@ below is kept as the record of what hasn't been confirmed one by one.
    Permissions have to be granted once more after the first signed build.
 2. **Streaming replies,** speaking sentence by sentence to shorten the wait. The
    responder protocol would need to return a sequence of text pieces.
-3. **A global talk shortcut,** so you can talk while another app is in front.
+3. **A global talk shortcut — done 2 December 2026** (⌃⌥Space, with a floating
+   LISTENING/THINKING badge). The user confirmed it works.
 4. **Three.js views.** A separate `WKWebView` module with Three.js bundled locally,
    with typed messages between Swift and JavaScript.
 5. **More Mac automation.** Extend `LocalCommand`, keeping these safety rules and adding

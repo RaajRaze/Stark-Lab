@@ -10,6 +10,7 @@ struct ControlPanelView: View {
     @Environment(ClapListener.self) private var clapListener
     @Environment(MusicAutoPlayer.self) private var autoPlayer
     @Environment(NetflixProfilePicker.self) private var profilePicker
+    @Environment(GlobalTalkShortcut.self) private var talkShortcut
     @Environment(IntelligenceMonitor.self) private var intelligence
 
     var body: some View {
@@ -100,6 +101,7 @@ struct ControlPanelView: View {
 
     private var voicePanel: some View {
         @Bindable var speechOutput = speechOutput
+        @Bindable var talkShortcut = talkShortcut
         return HUDPanel(title: "VOICE") {
             Button(action: session.toggleListening) {
                 Label(session.isRecording ? "SEND  ⌘L" : "TALK  ⌘L",
@@ -115,6 +117,18 @@ struct ControlPanelView: View {
                     : "“\(session.liveTranscript)”")
             } else {
                 note(voiceHelp)
+            }
+
+            Toggle("Talk from any app (\(GlobalTalkShortcut.label))", isOn: $talkShortcut.isEnabled)
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            if case .unavailable(let code) = talkShortcut.status {
+                note("macOS wouldn't give STARK \(GlobalTalkShortcut.label) (code \(code)). "
+                    + "Another app may be using it.")
+            } else if talkShortcut.status == .active {
+                note("Press \(GlobalTalkShortcut.label) in any app to start talking, and again to send. "
+                    + "STARK stays behind, but a LISTENING badge appears at the top of the screen "
+                    + "with your words and a soft sound, and shows THINKING while it works.")
             }
 
             Toggle("Speak replies aloud", isOn: $speechOutput.isEnabled)

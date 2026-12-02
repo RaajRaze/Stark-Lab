@@ -21,8 +21,16 @@ your browser or other apps.
    again to send sooner, or ⌘. to discard them.
 4. STARK reads its reply aloud. Pressing Talk while it's speaking cuts it off.
 
+**From any app:** press **⌃⌥Space** to start talking and again to send, the same as ⌘L.
+STARK doesn't come to the front. Instead a small **LISTENING** badge appears at the top of
+the screen with a live level meter and your words, and a soft sound marks the start and the
+end. The badge changes to **THINKING** while STARK works on it, then goes away. (It stays
+hidden when STARK LAB itself is the active app, since the reactor shows the same thing.) It asks macOS for that one key combination only, which needs no
+permission and doesn't let STARK see any other key you press.
+
 Push-to-talk opens the microphone only during step 3. (Clap to return, below, is
-separate.) There's no wake word, and ⌘L works only while STARK LAB is the active app. In the control window you can choose a voice or
+separate.) There's no wake word. ⌘L works only while STARK LAB is the active app; **⌃⌥Space** works
+from any app (see below). In the control window you can choose a voice or
 turn **Speak replies aloud** off. More natural voices can be downloaded in System
 Settings, under Accessibility, in the spoken content settings. Restart STARK LAB
 afterwards.
@@ -259,6 +267,7 @@ Later builds signed with the same certificate should keep them.
 | Shortcut | Action |
 |---|---|
 | ⌘L | Talk, or send what you've said |
+| ⌃⌥Space | The same, from any app (switch off with **Talk from any app** in the control window) |
 | ⌘1 – ⌘4 | Preview idle, listening, thinking, speaking |
 | ⌘. | Stop speech, discard a recording, return to idle |
 | ⌘K | Clear the conversation |

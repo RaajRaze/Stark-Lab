@@ -49,10 +49,12 @@ Maps, volume, Shortcuts, known sites like Netflix); clap-twice-to-return (key/cl
 Apple's sound classifier); custom routines; Apple Music search that opens the song in the
 Music app.
 
-**Built but never confirmed working:**
-- Music **auto-play** (Accessibility; double-clicks the title in Music). It has not run on
-  the real Music app. (**Netflix profile choosing** was confirmed by the user in Chrome on
-  2 December 2026 after setting `AXEnhancedUserInterface`; other browsers are untested.)
+**Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, and the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge.
+
+**Built but not yet confirmed working:**
+- (Both Accessibility features were confirmed by the user on 2 December 2026: **Netflix
+  profile choosing** in Chrome, after setting `AXEnhancedUserInterface`, and **Music
+  auto-play**, with no detail on which songs. Other browsers are untested.)
 - Permissions surviving a rebuild now that builds are signed with the certificate.
 - Real external monitor, Notes/Reminders tasks, routines saved/edited by the user.
 
@@ -88,6 +90,6 @@ Netflix site names and profile choosing, auto-play and signing changes, README/d
 Commit only when the user asks.
 
 ## Next ideas (all optional)
-Test the unconfirmed items above; global talk shortcut; faster spoken replies (stream by
+Test the unconfirmed items above; faster spoken replies (stream by
 sentence); more tasks (calendar, timers); 3D Three.js interface (the one unbuilt item from
 the original brief); app icon, install in Applications, open at login; an online backup.

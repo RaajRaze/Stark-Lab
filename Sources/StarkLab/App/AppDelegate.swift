@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let autoPlayer = MusicAutoPlayer()
     private let profilePicker = NetflixProfilePicker()
     private let routineStore = RoutineStore()
+    private let talkShortcut = GlobalTalkShortcut()
     private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
     private lazy var speechInput = SystemSpeechInput(signal: voiceSignal)
     private lazy var session = AssistantSession(
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             routines: { [routineStore] in await routineStore.routines },
             fallback: ModelResponder(model: AppleLanguageModel())),
         voice: speechOutput, input: speechInput)
+    private lazy var listeningIndicator = ListeningIndicator(session: session, signal: voiceSignal)
     private let intelligence = IntelligenceMonitor()
     private let monitor = SystemMonitor()
     private let displays = DisplayCoordinator()
@@ -49,12 +51,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(autoPlayer)
                 .environment(profilePicker)
                 .environment(routineStore)
+                .environment(talkShortcut)
                 .environment(displays.controlActivity))
         monitor.start()
         clapListener.onDoubleClap = { [displays] in displays.bringForward() }
         // Push-to-talk and clap listening take turns with the microphone.
         speechInput.onCaptureChange = { [clapListener] in clapListener.setPaused(.recording, $0) }
         clapListener.start()
+        talkShortcut.onPress = { [weak self] in self?.session.toggleListening() }
+        talkShortcut.start()
+        listeningIndicator.start()
         // Helps speech recognition hear routine names.
         speechInput.extraPhrases = { [routineStore] in routineStore.routines.map(\.name) }
         NSApp.activate()
