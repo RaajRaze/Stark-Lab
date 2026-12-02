@@ -202,6 +202,35 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## System controls
+
+Added 2 December 2026. `AssistantAction.system(SystemAction)`.
+
+- **Parsing** (`SystemParser`): exact phrase lists, so a sentence has to be one of the known
+  forms ("how do I turn on dark mode", "dim the lights", "lock the door" do nothing). Brightness
+  levels are a whole number 0–100 in digits or words, plus "maximum", "lowest", "half". Shut down,
+  restart, log out and sleeping the Mac are not parsed at all (tested).
+- **Dark mode:** two fixed AppleScripts (`darkModeGet`, `darkModeSet`, argument "true"/"false"), run
+  through the existing `run`, so they need Automation permission for System Events. The performer
+  reads the setting, changes it, reads it again, and reports what macOS now says.
+- **Brightness:** `DisplayBrightness` loads Apple's private `DisplayServices` library with
+  `dlopen`, finds the built-in display and calls `DisplayServicesGetBrightness`/`SetBrightness`.
+  Private, so it could break in a future macOS; every failure is quiet and STARK says it can't change
+  brightness. Steps are 10 points; never below 5 (`BrightnessLimits`); after setting, the level is
+  read back and a mismatch is reported instead of claiming success. Checked on this Mac with a real
+  round trip (53.8 to 43.8 and back).
+- **Do Not Disturb:** runs the user's Shortcuts "Do Not Disturb On" / "Do Not Disturb Off" through the
+  existing Shortcuts support; no public API sets a Focus. Missing Shortcuts get step-by-step help.
+- **Lock:** a fixed AppleScript pressing control-command-Q via System Events (needs Accessibility;
+  osascript error 1002 is turned into a plain explanation).
+- **Display sleep, screenshot, battery:** `/usr/bin/pmset displaysleepnow`, `/usr/sbin/screencapture -x`
+  to `~/Desktop/STARK Screenshot <date>.png` (the file name comes from the date, never from the user's
+  words), and `pmset -g batt` parsed by `BatteryStatus.parse`.
+- Everything is reversible and none of it touches the user's files, apart from the screenshot file.
+- Not tried in the app: dark mode and lock (they would flip the user's screen), the screenshot (needs
+  Screen Recording permission, which a prompt must grant), display sleep, and the Do Not Disturb
+  Shortcuts.
+
 ## Follow-up listening
 
 Added 2 December 2026.
@@ -414,6 +443,9 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **System controls (added 2 December 2026).** Parsing, replies and safety limits are tested with a
+  fake Mac (28 tests); brightness and battery were run for real. Not tried: dark mode, lock, display
+  sleep, screenshot and the Do Not Disturb Shortcuts, nor the permission prompts they cause.
 - **Follow-up listening (added 2 December 2026).** The logic is tested with a scripted microphone
   (14 tests). Not tried with a real microphone: STARK's voice leaking into a follow-up, whether 6 s is
   the right length, and whether the badge and sound cues feel right.

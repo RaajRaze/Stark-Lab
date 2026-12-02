@@ -13,6 +13,45 @@ struct MacSystemControl: SystemControl {
         await timerStore.add(kind: kind, label: label, fireDate: fireDate)
     }
 
+    func brightness() async throws -> Double? { DisplayBrightness.read() }
+
+    func setBrightness(_ level: Double) async throws {
+        guard DisplayBrightness.write(level) else {
+            throw ActionError.failed("macOS wouldn't change the brightness. This works on a Mac's built-in screen.")
+        }
+    }
+
+    func sleepDisplay() async throws {
+        let result = try await Self.execute("/usr/bin/pmset", ["displaysleepnow"])
+        guard result.status == 0 else { throw ActionError.failed("macOS wouldn't put the display to sleep.") }
+    }
+
+    func takeScreenshot() async throws -> String {
+        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Desktop")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let name = "STARK Screenshot \(formatter.string(from: Date())).png"
+        let file = desktop.appending(path: name)
+
+        // -x: no sound. The name is made here from the date, never from what the user said.
+        let result = try await Self.execute("/usr/sbin/screencapture", ["-x", file.path])
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        guard result.status == 0, size > 0 else {
+            throw ActionError.failed(
+                "I couldn't take the screenshot. Check System Settings → Privacy & Security → "
+                    + "Screen & System Audio Recording, and allow STARK LAB.")
+        }
+        return name
+    }
+
+    func battery() async throws -> BatteryStatus? {
+        let result = try await Self.execute("/usr/bin/pmset", ["-g", "batt"])
+        guard result.status == 0 else { return nil }
+        return BatteryStatus.parse(result.output)
+    }
+
     func activeTimers() async -> [StarkTimer] { await timerStore.timers }
     func cancelTimers(ids: [UUID]) async { await timerStore.cancel(ids: ids) }
     func silenceAlerts() async -> Bool { await timerStore.silence() }
@@ -41,6 +80,12 @@ struct MacSystemControl: SystemControl {
             // -1743: the user declined to let STARK control the app.
             if let app = script.controlledApp, result.errors.contains("-1743") {
                 throw ActionError.notAllowed(app: app)
+            }
+            // 1002: pressing keys needs Accessibility permission.
+            if result.errors.contains("(1002)") {
+                throw ActionError.failed(
+                    "macOS needs to allow STARK LAB to press keys. Turn it on in System Settings → "
+                        + "Privacy & Security → Accessibility.")
             }
             let target = script.controlledApp ?? "the system"
             throw ActionError.failed(

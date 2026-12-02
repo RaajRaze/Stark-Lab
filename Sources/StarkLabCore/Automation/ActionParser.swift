@@ -61,8 +61,16 @@ struct ActionParser: Sendable {
 
     /// A task asked for directly.
     func parse(_ words: Words) -> AssistantAction? {
-        timer(words) ?? netflixProfile(words, browser: nil) ?? volume(words) ?? music(words) ?? shortcut(words) ?? note(words) ?? reminder(words)
-            ?? map(words) ?? web(words, browser: nil) ?? visit(words)
+        // In order: the first that recognises the sentence wins.
+        let readers: [(Words) -> AssistantAction?] = [
+            { timer($0) }, { system($0) }, { netflixProfile($0, browser: nil) }, { volume($0) },
+            { music($0) }, { shortcut($0) }, { note($0) }, { reminder($0) },
+            { map($0) }, { web($0, browser: nil) }, { visit($0) },
+        ]
+        for read in readers {
+            if let action = read(words) { return action }
+        }
+        return nil
     }
 
     // MARK: - Files

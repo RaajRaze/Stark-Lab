@@ -52,6 +52,7 @@ Music app.
 **Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge, and streaming replies ("works and feels faster").
 
 **Built but not yet confirmed working:**
+- System controls: dark mode, brightness, Do Not Disturb (via two user Shortcuts), lock, display sleep, screenshot, battery (built 2 December 2026; brightness and battery checked on real hardware).
 - Follow-up listening (built 2 December 2026): the microphone reopens for 6 s after a spoken answer that invites a reply.
 - Open at login (the switch and a real login are untried), quiet start (checked with `--background`), menu-bar item (icon seen by the user; menu untried) and app icon (built 2 December 2026).
 - Timers and alarms (built 2 December 2026, uncommitted): set, list, cancel, chime, spoken alert, notification.

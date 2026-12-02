@@ -205,6 +205,29 @@ searched on every command, so newly installed apps work without a restart.
 - **Not opened:** apps elsewhere, such as in Downloads or on the Desktop, and
   files, folders or websites. Apps nested more than one subfolder deep aren't found.
 
+## System controls
+
+| Say | What happens |
+|---|---|
+| "turn on dark mode", "light mode", "toggle dark mode" | Switches the appearance, then reads the setting back to confirm |
+| "brightness up", "make it dimmer", "set the brightness to 50 percent", "what's the brightness" | Changes the built-in screen's brightness by 10 percent, or to the level you say, and reports the real level |
+| "turn on do not disturb", "turn off do not disturb" | Runs your Shortcuts (see below) |
+| "lock the screen" | Locks the Mac |
+| "turn off the screen" | Puts the display to sleep (touch a key to wake it) |
+| "take a screenshot" | Saves a picture of the screen to your Desktop |
+| "what's my battery" | Says the percentage, whether it's charging, and the time left |
+
+- **Brightness never goes below 5 percent**, so the screen can't be left too dark to see. It works on the
+  built-in screen only, not an external monitor.
+- **Do Not Disturb:** macOS has no public way to switch it directly, so make two Shortcuts in the
+  Shortcuts app named exactly **Do Not Disturb On** and **Do Not Disturb Off**, each with one action,
+  **Set Focus**. If they're missing, STARK tells you this.
+- **Permissions macOS asks for:** dark mode asks to control **System Events** (Automation); locking
+  needs **Accessibility**; screenshots need **Screen & System Audio Recording** and may ask to save to
+  your Desktop. Each is requested the first time you use it.
+- **Left out on purpose:** shutting down, restarting, logging out and putting the whole Mac to sleep.
+  They would stop your timers and could lose unsaved work.
+
 ## Follow-up listening
 
 After you ask something **by voice** and STARK answers, the microphone opens again for about

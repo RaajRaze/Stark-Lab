@@ -26,6 +26,14 @@ public protocol SystemControl: Sendable {
     func cancelTimers(ids: [UUID]) async
     /// Stops anything that is ringing. True if something was.
     func silenceAlerts() async -> Bool
+    /// The built-in screen's brightness from 0 to 1, or nil if it can't be read (for example, only an external display).
+    func brightness() async throws -> Double?
+    func setBrightness(_ level: Double) async throws
+    func sleepDisplay() async throws
+    /// Saves a picture of the screen on the Desktop and returns its file name.
+    func takeScreenshot() async throws -> String
+    /// Nil if this Mac has no battery.
+    func battery() async throws -> BatteryStatus?
 }
 
 extension SystemControl {
@@ -39,6 +47,13 @@ extension SystemControl {
     public func activeTimers() async -> [StarkTimer] { [] }
     public func cancelTimers(ids: [UUID]) async {}
     public func silenceAlerts() async -> Bool { false }
+    public func brightness() async throws -> Double? { nil }
+    public func setBrightness(_ level: Double) async throws {
+        throw ActionError.failed("I can't change the brightness here.")
+    }
+    public func sleepDisplay() async throws { throw ActionError.failed("I can't put the display to sleep here.") }
+    public func takeScreenshot() async throws -> String { throw ActionError.failed("I can't take screenshots here.") }
+    public func battery() async throws -> BatteryStatus? { nil }
 }
 
 public enum ActionError: LocalizedError, Equatable {
@@ -107,9 +122,109 @@ public struct ActionPerformer: Sendable {
             return try await shortcut(name)
         case .timer(let request):
             return try await timer(request)
+        case .system(let request):
+            return try await system(request)
         case .openFile(let name):
             return try await openFile(named: name, explain: true) ?? "I couldn't open that file."
         }
+    }
+
+    // MARK: - The Mac itself
+
+    /// The two Shortcuts that switch Do Not Disturb, because macOS has no public way to do it directly.
+    private static let focusOnName = "Do Not Disturb On"
+    private static let focusOffName = "Do Not Disturb Off"
+
+    private func system(_ request: SystemAction) async throws -> String {
+        switch request {
+        case .appearance(let change):
+            return try await appearance(change)
+        case .brightness(let change):
+            return try await brightness(change)
+        case .focus(let on):
+            return try await focus(on: on)
+        case .lockScreen:
+            _ = try await system.run(.lockScreen, arguments: [])
+            return "Locking the screen."
+        case .sleepDisplay:
+            try await system.sleepDisplay()
+            return "Putting the display to sleep."
+        case .screenshot:
+            let name = try await system.takeScreenshot()
+            return "Saved a screenshot to your Desktop, called \(name)."
+        case .battery:
+            guard let status = try await system.battery() else { return "This Mac has no battery." }
+            return status.spoken
+        }
+    }
+
+    /// Dark mode is switched and then read back, so the reply says what macOS now reports.
+    private func appearance(_ change: AppearanceChange) async throws -> String {
+        let wasDark = try await system.run(.darkModeGet, arguments: []) == "true"
+        let wantDark: Bool = switch change {
+        case .dark: true
+        case .light: false
+        case .toggle: !wasDark
+        }
+        if wantDark == wasDark {
+            return wantDark ? "Dark mode is already on." : "Light mode is already on."
+        }
+        try Task.checkCancellation()
+        _ = try await system.run(.darkModeSet, arguments: [wantDark ? "true" : "false"])
+        let isDark = try await system.run(.darkModeGet, arguments: []) == "true"
+        guard isDark == wantDark else {
+            return "I asked for \(wantDark ? "dark" : "light") mode, but macOS says it's still \(isDark ? "dark" : "light")."
+        }
+        return wantDark ? "Dark mode is on." : "Light mode is on."
+    }
+
+    /// Brightness is changed and then read back, so the reply says what it really is now.
+    private func brightness(_ change: BrightnessChange) async throws -> String {
+        guard let current = try await system.brightness() else {
+            return "I can't read the brightness here. It works on a Mac's built-in screen."
+        }
+        let lowest = Double(BrightnessLimits.lowestPercent) / 100
+        let target: Double
+        var note = ""
+        switch change {
+        case .query:
+            return "Brightness is \(Int((current * 100).rounded())) percent."
+        case .up:
+            guard current < 0.995 else { return "Brightness is already at the maximum." }
+            target = min(current + Double(BrightnessLimits.stepPercent) / 100, 1)
+        case .down:
+            guard current > lowest + 0.005 else {
+                return "Brightness is already as low as I'll set it, \(BrightnessLimits.lowestPercent) percent."
+            }
+            target = max(current - Double(BrightnessLimits.stepPercent) / 100, lowest)
+        case .set(let percent):
+            let wanted = Double(max(0, min(percent, 100))) / 100
+            if wanted < lowest {
+                note = " That is the lowest I'll set, so the screen stays readable."
+            }
+            target = max(wanted, lowest)
+        }
+        try Task.checkCancellation()
+        try await system.setBrightness(target)
+        let now = try await system.brightness() ?? target
+        let percent = Int((now * 100).rounded())
+        guard abs(now - target) < 0.05 else {
+            return "I asked for \(Int((target * 100).rounded())) percent, but the screen is at \(percent) percent."
+        }
+        return "Brightness is \(percent) percent." + note
+    }
+
+    private func focus(on: Bool) async throws -> String {
+        let name = on ? Self.focusOnName : Self.focusOffName
+        let all = try await system.shortcutNames()
+        guard let match = all.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+            return "To switch Do Not Disturb by voice, make two Shortcuts in the Shortcuts app named "
+                + "“\(Self.focusOnName)” and “\(Self.focusOffName)”, each with one action, Set Focus. "
+                + "Then ask me again."
+        }
+        try Task.checkCancellation()
+        try await system.runShortcut(named: match)
+        return on ? "Do Not Disturb is on." : "Do Not Disturb is off."
     }
 
     // MARK: - Timers and alarms

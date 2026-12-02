@@ -20,6 +20,8 @@ public enum AssistantAction: Equatable, Sendable {
     case shortcut(name: String)
     /// Set, list, cancel or silence timers and alarms.
     case timer(TimerAction)
+    /// Change or read a setting of the Mac itself: brightness, dark mode, locking and so on.
+    case system(SystemAction)
     /// Open a file from the one folder the user chose for this. Never anywhere else.
     case openFile(name: String)
 }

@@ -7,6 +7,7 @@ public enum AutomationScript: String, CaseIterable, Sendable {
     case musicFind, musicPlayTrack, musicNowPlaying
     case newNote, newReminder
     case volumeStep, volumeSet, volumeMute
+    case darkModeGet, darkModeSet, lockScreen
 
     /// The app this script controls, which macOS asks permission for.
     public var controlledApp: String? {
@@ -16,6 +17,7 @@ public enum AutomationScript: String, CaseIterable, Sendable {
         case .newNote: "Notes"
         case .newReminder: "Reminders"
         case .volumeStep, .volumeSet, .volumeMute: nil
+        case .darkModeGet, .darkModeSet, .lockScreen: "System Events"
         }
     }
 
@@ -144,6 +146,27 @@ public enum AutomationScript: String, CaseIterable, Sendable {
             """
             on run argv
                 set volume output muted ((item 1 of argv) is "true")
+            end run
+            """
+        case .darkModeGet:
+            // Returns "true" or "false".
+            """
+            on run argv
+                tell application "System Events" to tell appearance preferences to return (dark mode as text)
+            end run
+            """
+        case .darkModeSet:
+            // Argument: "true" for dark, "false" for light.
+            """
+            on run argv
+                tell application "System Events" to tell appearance preferences to set dark mode to ((item 1 of argv) is "true")
+            end run
+            """
+        case .lockScreen:
+            // The Lock Screen shortcut (control-command-Q), which needs Accessibility permission.
+            """
+            on run argv
+                tell application "System Events" to keystroke "q" using {control down, command down}
             end run
             """
         }
