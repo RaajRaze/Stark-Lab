@@ -85,7 +85,7 @@ struct ActionParser: Sendable {
 
     // MARK: - Netflix
 
-    /// "go to Netflix profile Raaj", "open Netflix as Raaj", "watch Netflix as Raaj".
+    /// "go to Netflix profile Alex", "open Netflix as Alex", "watch Netflix as Alex".
     func netflixProfile(_ words: Words, browser: String? = nil) -> AssistantAction? {
         var words = words
         var browser = browser

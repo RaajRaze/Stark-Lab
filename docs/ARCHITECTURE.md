@@ -199,7 +199,7 @@ untested, so the developer chose to press the profile through Accessibility.
   2026 from the "Last attempt" diagnostics, which record counts only).
 - Only known browsers are touched. It never types, and PIN prompts are left to the user.
 - "Selected" requires the heading to disappear afterwards.
-- Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
+- Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Alex" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
 ## System controls

@@ -15,13 +15,13 @@ private func profile(_ sentence: String) -> (name: String, browser: String?)? {
 
 @Suite struct NetflixProfileParsingTests {
     @Test(arguments: [
-        "go to Netflix profile Raaj", "open Netflix profile Raaj", "Netflix profile Raaj",
-        "switch to Netflix profile Raaj", "go to Netflix as Raaj", "open Netflix as Raaj",
-        "watch Netflix as Raaj", "open Netflix for Raaj", "Hey Stark, can you open Netflix as Raaj please?",
-        "go to Netflix as Raaj profile",
+        "go to Netflix profile Alex", "open Netflix profile Alex", "Netflix profile Alex",
+        "switch to Netflix profile Alex", "go to Netflix as Alex", "open Netflix as Alex",
+        "watch Netflix as Alex", "open Netflix for Alex", "Hey Stark, can you open Netflix as Alex please?",
+        "go to Netflix as Alex profile",
     ])
     func findsTheProfileName(sentence: String) throws {
-        #expect(try #require(profile(sentence)).name == "Raaj")
+        #expect(try #require(profile(sentence)).name == "Alex")
     }
 
     @Test func keepsCapitalsAndMultipleWords() throws {
@@ -29,16 +29,16 @@ private func profile(_ sentence: String) -> (name: String, browser: String?)? {
     }
 
     @Test func worksInsideAnAppOrAtTheEnd() throws {
-        let inChrome = try #require(profile("open Google Chrome and go to Netflix profile Raaj"))
-        #expect(inChrome.name == "Raaj" && inChrome.browser == "google chrome")
+        let inChrome = try #require(profile("open Google Chrome and go to Netflix profile Alex"))
+        #expect(inChrome.name == "Alex" && inChrome.browser == "google chrome")
         let safari = try #require(profile("open Safari and open Netflix as Taher"))
         #expect(safari.name == "Taher" && safari.browser == "safari")
-        #expect(try #require(profile("go to Netflix as Raaj in Safari")).browser == "safari")
+        #expect(try #require(profile("go to Netflix as Alex in Safari")).browser == "safari")
     }
 
     @Test(arguments: [
         "go to Netflix", "open Netflix", "go to Netflix profile", "open Netflix as",
-        "don't open Netflix as Raaj", "tell me about Netflix profiles", "my Netflix profile is Raaj",
+        "don't open Netflix as Alex", "tell me about Netflix profiles", "my Netflix profile is Alex",
     ])
     func otherSentencesAreNotProfileRequests(sentence: String) {
         #expect(profile(sentence) == nil)
@@ -46,7 +46,7 @@ private func profile(_ sentence: String) -> (name: String, browser: String?)? {
 
     @Test func aRoutineCanContainOne() {
         let catalog = ApplicationCatalog(applications: sampleApplications)
-        let movie = Routine(name: "Movie mode", steps: ["open Google Chrome and go to Netflix profile Raaj"])
+        let movie = Routine(name: "Movie mode", steps: ["open Google Chrome and go to Netflix profile Alex"])
         #expect(RoutineRules.problems(in: movie, others: [], catalog: catalog).isEmpty)
     }
 }
@@ -57,18 +57,18 @@ private func profile(_ sentence: String) -> (name: String, browser: String?)? {
         #expect(NetflixProfile.isPickerHeading(text))
     }
 
-    @Test(arguments: ["Watching now", "Who", "Continue watching for Raaj", "Manage Profiles", ""])
+    @Test(arguments: ["Watching now", "Who", "Continue watching for Alex", "Manage Profiles", ""])
     func ignoresOtherText(text: String) {
         #expect(!NetflixProfile.isPickerHeading(text))
     }
 
     @Test func matchesTheWholeNameOnly() {
-        #expect(NetflixProfile.isProfile("Raaj", named: "raaj"))
+        #expect(NetflixProfile.isProfile("Alex", named: "alex"))
         #expect(NetflixProfile.isProfile("Hakim!", named: "Hakim"))
         #expect(NetflixProfile.isProfile("Nafisapen", named: "NAFISAPEN"))
-        #expect(!NetflixProfile.isProfile("Raaj's list", named: "Raaj"))
-        #expect(!NetflixProfile.isProfile("Raaj", named: "Raa"))
-        #expect(!NetflixProfile.isProfile("Manage Profiles", named: "Raaj"))
+        #expect(!NetflixProfile.isProfile("Alex's list", named: "Alex"))
+        #expect(!NetflixProfile.isProfile("Alex", named: "Raa"))
+        #expect(!NetflixProfile.isProfile("Manage Profiles", named: "Alex"))
         #expect(!NetflixProfile.isProfile("", named: ""))
         #expect(!NetflixProfile.isProfile("!!!", named: "???"))
     }
@@ -108,21 +108,21 @@ private struct NoOpener: ApplicationOpening {
     }
 
     @Test func opensNetflixThenChoosesTheProfileInChrome() async throws {
-        let (reply, system) = try await ask("open Google Chrome and go to Netflix profile Raaj", .selected)
-        #expect(reply == "Opened Netflix in Google Chrome and selected the profile “Raaj”.")
+        let (reply, system) = try await ask("open Google Chrome and go to Netflix profile Alex", .selected)
+        #expect(reply == "Opened Netflix in Google Chrome and selected the profile “Alex”.")
         #expect(await system.links.map(\.0) == ["https://www.netflix.com/browse"])
         #expect(await system.links.map(\.1) == ["Google Chrome"])
-        #expect(await system.chosen == ["Raaj"])
+        #expect(await system.chosen == ["Alex"])
     }
 
     @Test(arguments: [
         (ProfileChoice.unconfirmed, "can't confirm it worked"),
-        (.notFound("No such profile."), "couldn't find a profile called “Raaj”"),
+        (.notFound("No such profile."), "couldn't find a profile called “Alex”"),
         (.needsPermission, "needs Accessibility permission"),
         (.off, "switched off"),
     ])
     func neverClaimsSelectionItCannotConfirm(result: ProfileChoice, expected: String) async throws {
-        let (reply, _) = try await ask("go to Netflix profile Raaj", result)
+        let (reply, _) = try await ask("go to Netflix profile Alex", result)
         #expect(reply.hasPrefix("I opened Netflix."))
         #expect(reply.contains(expected) && !reply.contains("selected the profile"))
     }

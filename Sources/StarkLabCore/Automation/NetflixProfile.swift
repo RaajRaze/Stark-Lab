@@ -18,7 +18,7 @@ public enum NetflixProfile {
     public static let address = "https://www.netflix.com/browse"
 
     /// The wording of the screen's heading. Pressing is only allowed on a page
-    /// that shows it, so a title called "Raaj" elsewhere on Netflix isn't pressed.
+    /// that shows it, so a title called "Alex" elsewhere on Netflix isn't pressed.
     public static func isPickerHeading(_ text: String) -> Bool {
         let heading = key(text.replacingOccurrences(of: "’", with: "'"))
         return heading.hasPrefix("whoswatching") || heading.hasPrefix("whoiswatching")

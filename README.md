@@ -13,6 +13,39 @@ any artist you named, and your country to Apple's free song search
 (`itunes.apple.com`). Web searches, websites, maps and Shortcuts go online through
 your browser or other apps.
 
+## Download and install
+
+1. Go to the **Releases** page of this repository and download **`STARK-LAB-….-mac.zip`**.
+2. Double-click the zip to unpack it, then drag **STARK LAB** into your **Applications** folder.
+3. Open it. **The first time, macOS will refuse** with a message that it can't check the app for
+   malware. That's expected: the app isn't signed by Apple, because that costs $99 a year, and nothing
+   is wrong with it. Click **Done**, then allow it once:
+   - Open **System Settings > Privacy & Security** and scroll down to the **Security** section.
+   - Next to *"STARK LAB" was blocked to protect your Mac*, click **Open Anyway**, enter your password,
+     then click **Open**.
+   - (Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/STARK LAB.app"`.)
+4. macOS then asks for the **microphone** and **speech recognition**. Allow both, or voice won't work.
+
+**What you need**
+
+| | |
+|---|---|
+| Mac | Apple silicon (M1 or later). It does not run on Intel Macs. |
+| macOS | 15 or later. **Answers to questions need macOS 26 and Apple Intelligence turned on**; without them STARK still opens apps and does every command, and says it can't answer questions. |
+
+**Other things to know**
+
+- It runs entirely on your Mac. No account, no tracking. The only thing STARK itself sends is a song
+  search to Apple (see below).
+- Each feature asks for its own permission the first time you use it (Music, Notes, Accessibility for
+  locking or clicking in Netflix, and so on). You can say no to any of them.
+- Closing the windows leaves STARK running in the menu bar. Quit it from the menu-bar icon.
+- It was built and tested on one Mac. If something doesn't work on yours, please open an issue and say
+  what you did and what happened.
+
+Prefer to build it yourself? See **Build and run** below. A copy you build yourself doesn't trigger
+the macOS warning.
+
 ## Talking to STARK
 
 1. Press **⌘L**, the microphone button, or **TALK** in the control window.
@@ -115,7 +148,7 @@ tasks inside any app.
 | Skill | Examples |
 |---|---|
 | Music | "open Apple Music and play a song", "play Believer by Imagine Dragons", "play my Gym playlist", "open Apple Music and search for Which One", "pause", "resume", "next song", "previous song" |
-| Web | "search for black holes", "open Safari and search for owls", "search YouTube for lo-fi", "go to apple.com", "go to Netflix", "open Google Chrome and go to Netflix", "go to Netflix profile Raaj", "open YouTube" |
+| Web | "search for black holes", "open Safari and search for owls", "search YouTube for lo-fi", "go to apple.com", "go to Netflix", "open Google Chrome and go to Netflix", "go to Netflix profile Alex", "open YouTube" |
 | Notes | "make a note buy milk", "open Notes and write call the bank" |
 | Reminders | "remind me to call mum at 6 pm", "remind me in 10 minutes to stretch", "remind me tomorrow at 9 to pay rent" |
 | Maps | "directions to the airport", "find coffee shops on maps" |
@@ -158,8 +191,8 @@ tasks inside any app.
   Spotify. "Open Netflix" or "go to Netflix" opens the site. An installed app of the
   same name is opened instead of the site by "open". A **search** is only done when you
   say "search", so "search for Netflix" searches Google.
-- **Netflix profiles (experimental):** "go to Netflix profile Raaj" (or "open Netflix as
-  Raaj") opens Netflix in your browser, waits for the "Who's watching?" screen, then
+- **Netflix profiles (experimental):** "go to Netflix profile Alex" (or "open Netflix as
+  Alex") opens Netflix in your browser, waits for the "Who's watching?" screen, then
   presses the profile with exactly that name. Capitals and punctuation don't matter
   ("Hakim" finds "Hakim!"), but extra words do. It needs the same **Accessibility**
   permission as Music auto-play, and macOS offers to open its settings the first time.
@@ -171,7 +204,7 @@ tasks inside any app.
   - It works in Chrome, Safari and a few other browsers. Netflix can change its page
     and break it. A profile screen in another language isn't recognised.
   - Put it in a routine, such as Movie mode: `open Google Chrome and go to Netflix
-    profile Raaj`. The switch **Choose the profile I name** turns it off.
+    profile Alex`. The switch **Choose the profile I name** turns it off.
 - **Searches** use Google in your browser. Your search words go to the website, as
   with any search. Maps works the same way through Apple Maps.
 - **Shortcuts:** make one in Apple's Shortcuts app, then run it by its exact name.
@@ -300,8 +333,9 @@ STARK can open files, but only from a single folder you choose. In the control w
 
 ## Requirements
 
-- macOS 15 or later
+- An Apple silicon Mac with macOS 15 or later
 - Swift 6: either Xcode, or just the Command Line Tools (`xcode-select --install`)
+- To make a copy for sharing: `./scripts/build-app.sh --distribution` (writes `dist/STARK-LAB-<version>-mac.zip`).
 
 ## Build and run
 

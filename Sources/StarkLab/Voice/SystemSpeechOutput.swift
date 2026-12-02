@@ -85,7 +85,7 @@ final class SystemSpeechOutput: NSObject, SpeechOutput {
 
     /// Says a short line so the settings can be judged by ear.
     func speakSample() async {
-        await speak("Good evening, Rev Global. All systems are online, and standing by.")
+        await speak("Good evening. All systems are online, and standing by.")
     }
 
     /// A British voice suits the character; take the best quality installed.

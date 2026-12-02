@@ -275,9 +275,9 @@ struct ControlPanelView: View {
                 .toggleStyle(.switch)
                 .tint(Theme.electricBlue)
             if !profilePicker.isEnabled {
-                note("Off. “Go to Netflix profile Raaj” opens Netflix and you choose the profile.")
+                note("Off. “Go to Netflix profile Alex” opens Netflix and you choose the profile.")
             } else if profilePicker.hasPermission {
-                note("On. Say “go to Netflix profile Raaj”. STARK presses that name on Netflix's "
+                note("On. Say “go to Netflix profile Alex”. STARK presses that name on Netflix's "
                     + "“Who's watching?” screen. It never enters a profile PIN.")
             } else {
                 note("Needs Accessibility permission, the same as Music auto-play. The first "

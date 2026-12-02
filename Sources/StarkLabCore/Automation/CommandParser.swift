@@ -37,7 +37,7 @@ public struct CommandParser: Sendable {
             return actions.parse(words).map(LocalCommand.perform)
         }
 
-        // "open Netflix profile Raaj" would otherwise be taken for an app's name.
+        // "open Netflix profile Alex" would otherwise be taken for an app's name.
         if let profile = actions.netflixProfile(words) { return .perform(profile) }
 
         // "open file budget", "open the document called notes"
