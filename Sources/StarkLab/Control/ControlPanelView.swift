@@ -11,6 +11,7 @@ struct ControlPanelView: View {
     @Environment(MusicAutoPlayer.self) private var autoPlayer
     @Environment(NetflixProfilePicker.self) private var profilePicker
     @Environment(GlobalTalkShortcut.self) private var talkShortcut
+    @Environment(FileFolder.self) private var fileFolder
     @Environment(IntelligenceMonitor.self) private var intelligence
 
     var body: some View {
@@ -21,6 +22,7 @@ struct ControlPanelView: View {
                 clapPanel
                 autoPlayPanel
                 netflixPanel
+                filesPanel
                 commandPanel
                 RoutinesPanel()
                 statePanel
@@ -140,6 +142,57 @@ struct ControlPanelView: View {
                 }
             }
             .disabled(!speechOutput.isEnabled)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Speed")
+                Slider(value: $speechOutput.rate, in: SystemSpeechOutput.rateRange)
+                    .tint(Theme.electricBlue)
+                Text("Pitch")
+                Slider(value: $speechOutput.pitch, in: SystemSpeechOutput.pitchRange)
+                    .tint(Theme.electricBlue)
+            }
+            .disabled(!speechOutput.isEnabled)
+
+            HStack(spacing: 8) {
+                Button("TEST") { Task { await speechOutput.speakSample() } }
+                Button("CALM BRITISH") { speechOutput.applyCalmBritishStyle() }
+                Button("RESET") { speechOutput.resetStyle() }
+            }
+            .buttonStyle(HUDButtonStyle())
+            .disabled(!speechOutput.isEnabled)
+            note("The voice you hear depends on which are installed. Higher-quality versions are free: "
+                + "System Settings → Accessibility → Spoken Content → System Voice → Manage Voices, "
+                + "choose English (UK) Daniel, then restart STARK LAB and pick it above.")
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var filesPanel: some View {
+        @Bindable var fileFolder = fileFolder
+        return HUDPanel(title: "FILES") {
+            Toggle("Open files from one folder", isOn: $fileFolder.isEnabled)
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            if let path = fileFolder.displayPath {
+                note("Folder: \(path)" + (fileFolder.fileCount.map { " (\($0) files)" } ?? ""))
+                    .textSelection(.enabled)
+            } else {
+                note("No folder chosen yet.")
+            }
+            if let problem = fileFolder.problem { note(problem) }
+            HStack(spacing: 8) {
+                Button("CHOOSE FOLDER") { fileFolder.choose() }
+                if fileFolder.folder != nil {
+                    Button("REFRESH") { fileFolder.refresh() }
+                    Button("REMOVE") { fileFolder.clear() }
+                }
+            }
+            .buttonStyle(HUDButtonStyle())
+            note("Say “open file budget” or “open the document called notes”. STARK opens only plain "
+                + "files inside this folder, and never programs, installers or scripts. It reads file "
+                + "names on this Mac only. If the folder is in Documents, Desktop or Downloads, macOS "
+                + "asks you to allow access the first time.")
         }
         .font(Theme.body(12))
         .foregroundStyle(Theme.textPrimary)

@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let autoPlayer = MusicAutoPlayer()
     private let profilePicker = NetflixProfilePicker()
     private let routineStore = RoutineStore()
+    private let fileFolder = FileFolder()
     private let talkShortcut = GlobalTalkShortcut()
     private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
     private lazy var speechInput = SystemSpeechInput(signal: voiceSignal)
@@ -16,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Commands are matched first; anything else goes to the on-device model.
         responder: CommandResponder(
             opener: WorkspaceApplicationOpener(),
-            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker)),
+            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder)),
             installed: { ApplicationScanner.standard.scan() },
             routines: { [routineStore] in await routineStore.routines },
             fallback: ModelResponder(model: AppleLanguageModel())),
@@ -51,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(autoPlayer)
                 .environment(profilePicker)
                 .environment(routineStore)
+                .environment(fileFolder)
                 .environment(talkShortcut)
                 .environment(displays.controlActivity))
         monitor.start()
@@ -63,7 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         listeningIndicator.start()
         session.prepare()  // Loads the on-device model so the first answer isn't slow.
         // Helps speech recognition hear routine names.
-        speechInput.extraPhrases = { [routineStore] in routineStore.routines.map(\.name) }
+        speechInput.extraPhrases = { [routineStore, fileFolder] in routineStore.routines.map(\.name) + fileFolder.recognitionPhrases }
+        fileFolder.refresh()  // So the file names are known to speech recognition from the start.
         NSApp.activate()
     }
 

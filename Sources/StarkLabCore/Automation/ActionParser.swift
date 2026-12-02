@@ -65,6 +65,16 @@ struct ActionParser: Sendable {
             ?? map(words) ?? web(words, browser: nil) ?? visit(words)
     }
 
+    // MARK: - Files
+
+    /// What follows "open": "file budget", "the document called notes". The name is
+    /// matched only against the folder the user chose.
+    func file(_ rest: Words) -> AssistantAction? {
+        rest.removingOpenings(["the", "my", "a"])
+            .after(["file", "document", "doc"])
+            .map { .openFile(name: $0.removingOpenings(["called", "named", "titled", "the"]).phrase) }
+    }
+
     // MARK: - Netflix
 
     /// "go to Netflix profile Raaj", "open Netflix as Raaj", "watch Netflix as Raaj".

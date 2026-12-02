@@ -14,6 +14,18 @@ public protocol SystemControl: Sendable {
     func chooseNetflixProfile(named name: String) async throws -> ProfileChoice
     func shortcutNames() async throws -> [String]
     func runShortcut(named name: String) async throws
+    /// The files in the folder the user chose for voice commands, or nil if they haven't
+    /// chosen one or have turned this off.
+    func chosenFolderFiles() async throws -> [FileEntry]?
+    /// Opens one of those files in its usual app. Refuses anything outside the folder.
+    func openFile(_ entry: FileEntry) async throws
+}
+
+extension SystemControl {
+    public func chosenFolderFiles() async throws -> [FileEntry]? { nil }
+    public func openFile(_ entry: FileEntry) async throws {
+        throw ActionError.failed("I can't open files.")
+    }
 }
 
 public enum ActionError: LocalizedError, Equatable {
@@ -80,6 +92,30 @@ public struct ActionPerformer: Sendable {
             return try await volume(change)
         case .shortcut(let name):
             return try await shortcut(name)
+        case .openFile(let name):
+            return try await openFile(named: name, explain: true) ?? "I couldn't open that file."
+        }
+    }
+
+    /// Opens a file from the chosen folder. With `explain`, says why when it can't;
+    /// otherwise returns nil so the caller can say something else.
+    func openFile(named name: String, explain: Bool) async throws -> String? {
+        guard let files = try await system.chosenFolderFiles() else {
+            return explain
+                ? "To open files, choose a folder for them in the control window first." : nil
+        }
+        switch FileCatalog(entries: files).match(name) {
+        case .found(let entry):
+            // Don't act if the user has already stopped or replaced this request.
+            try Task.checkCancellation()
+            try await system.openFile(entry)
+            return "Opened \(entry.name)."
+        case .ambiguous(let choices):
+            let listed = choices.prefix(5).map(\.name).formatted(.list(type: .and))
+            let more = choices.count > 5 ? " There are others too." : ""
+            return "More than one file matches: \(listed).\(more) Say “open file” and more of the name."
+        case .notFound:
+            return explain ? "I couldn't find a file called “\(name)” in your files folder." : nil
         }
     }
 

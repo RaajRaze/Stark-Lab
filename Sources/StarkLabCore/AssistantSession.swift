@@ -118,6 +118,8 @@ public final class AssistantSession {
     /// Shows the reply as it is written and speaks it a sentence at a time, so
     /// STARK starts talking while the rest of the reply is still being made.
     private func converse(history: [ConversationMessage]) async throws {
+        // Stop may have been pressed before this began. Nothing may start, and no command may run, after that.
+        try Task.checkCancellation()
         let (sentences, queue) = AsyncStream.makeStream(of: String.self)
         async let finishedSpeaking: Void = speakAll(sentences)
 

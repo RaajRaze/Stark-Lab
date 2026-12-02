@@ -8,6 +8,15 @@ import StarkLabCore
 final class SystemSpeechOutput: NSObject, SpeechOutput {
     private static let enabledKey = "speakReplies"
     private static let voiceKey = "voiceIdentifier"
+    private static let rateKey = "voiceRate"
+    private static let pitchKey = "voicePitch"
+
+    /// Speed and pitch ranges offered in the control window.
+    static let rateRange: ClosedRange<Float> = 0.35...0.60
+    static let pitchRange: ClosedRange<Float> = 0.60...1.30
+    /// A calm, measured delivery: a little slower and lower than normal speech.
+    static let calmRate: Float = 0.46
+    static let calmPitch: Float = 0.86
 
     var isEnabled: Bool {
         didSet {
@@ -18,6 +27,16 @@ final class SystemSpeechOutput: NSObject, SpeechOutput {
 
     var voiceIdentifier: String {
         didSet { UserDefaults.standard.set(voiceIdentifier, forKey: Self.voiceKey) }
+    }
+
+    /// How fast replies are spoken. 0.5 is the system's normal speed.
+    var rate: Float {
+        didSet { UserDefaults.standard.set(rate, forKey: Self.rateKey) }
+    }
+
+    /// How high or low the voice is. 1 is the voice's own pitch.
+    var pitch: Float {
+        didSet { UserDefaults.standard.set(pitch, forKey: Self.pitchKey) }
     }
 
     /// Natural-sounding English voices installed on this Mac.
@@ -43,8 +62,30 @@ final class SystemSpeechOutput: NSObject, SpeechOutput {
         voiceIdentifier = voices.first { $0.identifier == saved }?.identifier
             ?? Self.preferredVoice(from: voices)?.identifier ?? ""
 
+        rate = (defaults.object(forKey: Self.rateKey) as? Float).map { min(max($0, Self.rateRange.lowerBound), Self.rateRange.upperBound) }
+            ?? AVSpeechUtteranceDefaultSpeechRate
+        pitch = (defaults.object(forKey: Self.pitchKey) as? Float).map { min(max($0, Self.pitchRange.lowerBound), Self.pitchRange.upperBound) }
+            ?? 1.0
+
         super.init()
         synthesizer.delegate = self
+    }
+
+    /// The best-quality British male voice installed, spoken calmly and a little low.
+    func applyCalmBritishStyle() {
+        if let voice = Self.preferredVoice(from: voices) { voiceIdentifier = voice.identifier }
+        rate = Self.calmRate
+        pitch = Self.calmPitch
+    }
+
+    func resetStyle() {
+        rate = AVSpeechUtteranceDefaultSpeechRate
+        pitch = 1.0
+    }
+
+    /// Says a short line so the settings can be judged by ear.
+    func speakSample() async {
+        await speak("Good evening, Rev Global. All systems are online, and standing by.")
     }
 
     /// A British voice suits the character; take the best quality installed.
@@ -65,6 +106,8 @@ final class SystemSpeechOutput: NSObject, SpeechOutput {
         }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(identifier: voiceIdentifier)
+        utterance.rate = rate
+        utterance.pitchMultiplier = pitch
         await withCheckedContinuation { continuation in
             pending = (ObjectIdentifier(utterance), continuation)
             synthesizer.speak(utterance)

@@ -6,6 +6,15 @@ import StarkLabCore
 struct MacSystemControl: SystemControl {
     let autoPlayer: MusicAutoPlayer
     let profilePicker: NetflixProfilePicker
+    let fileFolder: FileFolder
+
+    func chosenFolderFiles() async throws -> [FileEntry]? {
+        try await fileFolder.files()
+    }
+
+    func openFile(_ entry: FileEntry) async throws {
+        try await fileFolder.open(entry)
+    }
 
     func chooseNetflixProfile(named name: String) async throws -> ProfileChoice {
         try await profilePicker.choose(profile: name)

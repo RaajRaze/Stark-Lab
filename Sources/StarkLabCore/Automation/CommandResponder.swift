@@ -124,6 +124,12 @@ public struct CommandResponder: AssistantResponder {
             if let address = WebAddress.knownSite(name), performer != nil {
                 return try await perform(.website(address: address, browser: nil), in: catalog)
             }
+            // Not an app or a site: it may be a file in the folder the user chose.
+            if let performer {
+                for candidate in names {
+                    if let reply = try await performer.openFile(named: candidate, explain: false) { return reply }
+                }
+            }
             return Self.notFound(name)
 
         case .openAndDo(let wholeNames, let app, let task, let action):
@@ -179,6 +185,6 @@ public struct CommandResponder: AssistantResponder {
 
     private static func notFound(_ name: String) -> String {
         "I couldn't find an app called “\(name)” on this Mac. "
-            + "I can't open files or folders."
+            + "I can only open files from the folder you choose in the control window."
     }
 }

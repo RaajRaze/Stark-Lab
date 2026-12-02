@@ -68,6 +68,7 @@ microphone or keyboard → AssistantSession → CommandResponder
 - `requiresOnDeviceRecognition` is always set. If neither your language nor US
   English can be recognised on the Mac, voice input is unavailable. There is no
   server fallback.
+- Speed and pitch are applied to each utterance (`AVSpeechUtterance.rate` and `pitchMultiplier`) and stored in defaults (`voiceRate`, `voicePitch`). "Calm British" picks the best installed en-GB voice and sets rate 0.46, pitch 0.86. These values were chosen without hearing them; the user tunes by ear. The installed Daniel voice is the compact (lowest quality) build; Apple's enhanced builds are a free download. A film-style voice would need a trained voice model, which is outside the free, on-device rule.
 - Starting anything new stops speech and recording first, so STARK doesn't hear
   itself.
 - Audio and recognition callbacks are created in `RecordingPipeline`, outside any
@@ -198,6 +199,33 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## Files from one folder
+
+Added 2 December 2026. The user chooses a single folder (`FileFolder`, `NSOpenPanel`, stored
+as a path in defaults: `filesFolderPath`, `openFilesFromFolder`). The app is not sandboxed, so
+macOS's own prompts for Documents, Desktop and Downloads are what guard those places.
+
+- `FolderScanner` (core, tested on a real temporary folder) lists the files: plain files only,
+  hidden files and links left out, app bundles not entered, at most 5 levels and 20,000 files.
+  `isOpenable` also refuses blocked extensions (`FileSafety.blockedExtensions`: programs,
+  installers, disk images, scripts, including Python and Ruby because Python Launcher runs
+  `.py`), extensionless executables, and types that conform to executable, application,
+  script or disk image. Anything whose resolved path isn't inside the folder is dropped.
+- `FileCatalog` matches what was said (case, punctuation, accents, "dot pdf", partial names). When nothing matches, a last tier forgives typos: every word must be within 1 letter (4–6 letters) or 2 letters (7 or more) of a word in the name, and words of 3 letters or fewer must be exact. Ties are listed, not guessed. Found 2 December 2026 when "chemistry texbook" failed while "Chemistry Textbook" worked: the cause was the typo, not case.
+  Several matches mean a list and nothing is opened, including same-named files in different
+  subfolders.
+- `FileFolder.open` checks again at the moment of opening (inside the folder, still openable),
+  then `NSWorkspace.open`. The reply says "Opened" only after that succeeds.
+- Parsing: "open file/document X" is a file request; plain "open X" looks for an app first and
+  falls back to a file only when no app or known site matches. Model replies are never parsed,
+  as with every other task.
+- `ModelResponder.instructions` still says the model "cannot open files or folders". That was
+  left alone on purpose, because editing it needs a re-test against the real model; commands are
+  handled before the model, so it only affects loosely phrased requests.
+- File names (first 60) go to speech recognition as contextual strings, on device.
+- Race fixed on the way: after streaming replies, `AssistantSession.converse` must check for
+  cancellation before starting, or Stop pressed right after a command could let it run.
+
 ## Routines
 
 A routine is a name plus command strings. `CommandResponder` matches the user's
@@ -312,6 +340,10 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **Files from one folder (added 2 December 2026).** Matching, safety rules and the scan are
+  tested, including on a real temporary folder with links, scripts and hidden files. Not tried
+  in the app: choosing a folder, macOS's folder-access prompt, opening real files, and how
+  speech recognition copes with file names.
 - **Streaming replies (added 2 December 2026).** The user reported it works and feels
   faster. No timings were taken in the app, and they didn't comment on the gap between
   sentences or on the prewarm benefit separately.

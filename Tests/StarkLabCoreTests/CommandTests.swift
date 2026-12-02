@@ -162,7 +162,7 @@ private func responder(_ opener: FakeOpener) -> CommandResponder {
         let opener = FakeOpener()
         let reply = try await ask("open the Photoshop app", opener: opener)
         #expect(reply.hasPrefix("I couldn't find an app called “photoshop” on this Mac."))
-        #expect(reply.contains("can't open files or folders"))
+        #expect(reply.contains("only open files from the folder you choose"))
         #expect(await opener.opened.isEmpty)
     }
 

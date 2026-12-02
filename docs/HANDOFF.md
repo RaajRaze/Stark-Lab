@@ -52,6 +52,7 @@ Music app.
 **Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge, and streaming replies ("works and feels faster").
 
 **Built but not yet confirmed working:**
+- Opening files from one chosen folder (the user opened Chemistry Textbook.pdf with it on 2 December 2026; typo tolerance and the folder-access prompt for Documents/Desktop/Downloads are not confirmed), and the voice speed/pitch controls (built, not yet judged by the user).
 - (Both Accessibility features were confirmed by the user on 2 December 2026: **Netflix
   profile choosing** in Chrome, after setting `AXEnhancedUserInterface`, and **Music
   auto-play**, with no detail on which songs. Other browsers are untested.)

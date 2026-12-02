@@ -30,7 +30,8 @@ permission and doesn't let STARK see any other key you press.
 
 Push-to-talk opens the microphone only during step 3. (Clap to return, below, is
 separate.) There's no wake word. ⌘L works only while STARK LAB is the active app; **⌃⌥Space** works
-from any app (see below). In the control window you can choose a voice or
+from any app (see below). In the control window you can choose a voice, change its **speed** and **pitch**, try it with
+**TEST**, press **CALM BRITISH** for a measured, slightly lower delivery, or
 turn **Speak replies aloud** off. More natural voices can be downloaded in System
 Settings, under Accessibility, in the spoken content settings. Restart STARK LAB
 afterwards.
@@ -200,6 +201,25 @@ searched on every command, so newly installed apps work without a restart.
 - **No guessing:** a misspelt or misheard name opens nothing.
 - **Not opened:** apps elsewhere, such as in Downloads or on the Desktop, and
   files, folders or websites. Apps nested more than one subfolder deep aren't found.
+
+## Opening files from one folder
+
+STARK can open files, but only from a single folder you choose. In the control window, under
+**FILES**, press **CHOOSE FOLDER** and pick it (for example a folder called "Voice Files").
+
+- Say "open file budget", "open the document called holiday photos", or "open file notes dot txt".
+  Capitals, punctuation and the extension don't matter, and a small typo or misheard word is
+  forgiven ("chemistry texbook" finds "Chemistry Textbook.pdf") when one file is clearly the
+  closest; words of three letters or fewer must be exact. If an app of that name isn't installed,
+  plain "open budget" also tries your files.
+- If several files fit, STARK lists them and opens nothing, so say more of the name.
+- It opens the file in its usual app, and only says "Opened" after macOS accepts it.
+- **Never opened:** anything outside that folder (links that lead out are ignored), hidden files,
+  programs, installers, disk images and scripts (such as .app, .pkg, .dmg, .sh, .command, .py),
+  and files that can be run. Apps are limited to the standard folders in the same way.
+- STARK reads only file names, on this Mac, and doesn't send them anywhere. If the folder is in
+  Documents, Desktop or Downloads, macOS asks you to allow access the first time.
+- Turn it off with the **Open files from one folder** switch, or **REMOVE** the folder.
 
 ## Requirements
 
