@@ -77,9 +77,12 @@ microphone or keyboard → AssistantSession → CommandResponder
 - **Global shortcut (added 2 December 2026).** `GlobalTalkShortcut` registers ⌃⌥Space
   as a Carbon hot key (`RegisterEventHotKey`), which needs no Accessibility or Input
   Monitoring permission and delivers only that combination. Each press calls
-  `toggleListening()`, the same as ⌘L. It doesn't activate the app; `ListeningIndicator` shows a floating, non-activating,
-  mouse-transparent `NSPanel` (LISTENING with the live transcript and level bars, then
-  THINKING) and plays system sounds Tink/Pop at 40% volume while STARK LAB is in the
+  `toggleListening()`, the same as ⌘L. It doesn't activate the app; `ListeningIndicator` shows a floating, non-activating
+  `NSPanel` (LISTENING with the live transcript and level bars, THINKING, then the reply while
+  it is spoken, kept up 5 s, or 12 s if it needed more than 3 lines). It is mouse-transparent
+  except while it shows a reply, when a click calls `onOpen` (`DisplayCoordinator.bringForward`)
+  so the full text can be read in the conversation. Line count comes from `NSString.boundingRect`
+  with a slightly narrower width than the real one, so a long reply is never counted as short and plays system sounds Tink/Pop at 40% volume while STARK LAB is in the
   background. The start sound could in principle be picked up by the microphone. The combination
   registered cleanly on the developer's Mac; if another app owns it, the control window
   shows the macOS error code. It can be switched off (`talkFromAnyApp` in defaults).

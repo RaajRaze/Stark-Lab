@@ -22,9 +22,12 @@ your browser or other apps.
 4. STARK reads its reply aloud. Pressing Talk while it's speaking cuts it off.
 
 **From any app:** press **⌃⌥Space** to start talking and again to send, the same as ⌘L.
-STARK doesn't come to the front. Instead a small **LISTENING** badge appears at the top of
-the screen with a live level meter and your words, and a soft sound marks the start and the
-end. The badge changes to **THINKING** while STARK works on it, then goes away. (It stays
+STARK doesn't come to the front. Instead a small badge appears at the top of the screen:
+**LISTENING** with a live level meter and your words (and a soft sound at the start and end),
+**THINKING** while it works, and then **STARK** with the reply as it is spoken. A reply of up to
+three lines is shown whole and stays for a few seconds. A longer one is cut to three lines and
+says "Click to read the full reply": click the badge and STARK LAB comes forward, where the whole
+reply is in the conversation. Timers and alarms that go off show here too. (The badge stays
 hidden when STARK LAB itself is the active app, since the reactor shows the same thing.) It asks macOS for that one key combination only, which needs no
 permission and doesn't let STARK see any other key you press.
 

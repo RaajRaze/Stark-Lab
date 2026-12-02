@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         clapListener.start()
         talkShortcut.onPress = { [weak self] in self?.session.toggleListening() }
         talkShortcut.start()
+        listeningIndicator.onOpen = { [displays] in displays.bringForward() }
         listeningIndicator.start()
         timerAlerts = TimerAlerts(store: timerStore) { [weak self] text in self?.session.announce(text) }
         session.onStop = { [timerStore] in timerStore.silence() }
