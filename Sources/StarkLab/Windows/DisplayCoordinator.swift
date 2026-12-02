@@ -24,23 +24,36 @@ final class DisplayCoordinator: NSObject, NSWindowDelegate {
     @ObservationIgnored private var needsPlacement = false
     @ObservationIgnored private var screenChange: Task<Void, Never>?
 
-    func start(stage: some View, control: some View) {
+    /// With `showWindows` false the windows are made but kept out of sight (a quiet start at login).
+    /// They are arranged and shown the first time anything asks for them.
+    func start(stage: some View, control: some View, showWindows: Bool = true) {
         stageWindow = makeStageWindow(content: stage)
         controlWindow = makeControlWindow(content: control)
+        hasBeenShown = showWindows
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenParametersChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
 
         refreshDisplays()
-        arrange()
+        if showWindows { arrange() }
     }
 
     // MARK: - Commands
 
+    /// False after a quiet start, until the windows are first shown.
+    @ObservationIgnored private var hasBeenShown = true
+
+    /// Places and shows the windows if they have never been shown.
+    private func revealIfNeeded() {
+        guard !hasBeenShown else { return }
+        arrange()
+    }
+
     /// Moves both windows to where the current plan says they belong.
     func arrange() {
         guard let stageWindow, plan != nil else { return }
+        hasBeenShown = true
         needsPlacement = true
         stageWindow.makeKeyAndOrderFront(nil)
         showControlPanel()
@@ -67,16 +80,19 @@ final class DisplayCoordinator: NSObject, NSWindowDelegate {
 
     func toggleStageFullScreen() {
         guard !isTransitioning else { return }
+        revealIfNeeded()
         stageWindow?.makeKeyAndOrderFront(nil)
         stageWindow?.toggleFullScreen(nil)
     }
 
     func showStage() {
+        revealIfNeeded()
         stageWindow?.makeKeyAndOrderFront(nil)
     }
 
     /// Brings STARK LAB in front of whichever app is being used.
     func bringForward() {
+        revealIfNeeded()
         NSApp.unhide(nil)
         if stageWindow?.isMiniaturized == true { stageWindow?.deminiaturize(nil) }
         stageWindow?.makeKeyAndOrderFront(nil)
@@ -90,6 +106,7 @@ final class DisplayCoordinator: NSObject, NSWindowDelegate {
     }
 
     func showControlPanel() {
+        revealIfNeeded()
         controlWindow?.makeKeyAndOrderFront(nil)
     }
 

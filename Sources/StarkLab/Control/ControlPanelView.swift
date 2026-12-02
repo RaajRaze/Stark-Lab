@@ -13,12 +13,14 @@ struct ControlPanelView: View {
     @Environment(GlobalTalkShortcut.self) private var talkShortcut
     @Environment(FileFolder.self) private var fileFolder
     @Environment(TimerStore.self) private var timerStore
+    @Environment(LoginItem.self) private var loginItem
     @Environment(IntelligenceMonitor.self) private var intelligence
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 status
+                startupPanel
                 voicePanel
                 timersPanel
                 clapPanel
@@ -165,6 +167,30 @@ struct ControlPanelView: View {
             note("The voice you hear depends on which are installed. Higher-quality versions are free: "
                 + "System Settings → Accessibility → Spoken Content → System Voice → Manage Voices, "
                 + "choose English (UK) Daniel, then restart STARK LAB and pick it above.")
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var startupPanel: some View {
+        HUDPanel(title: "STARTUP") {
+            Toggle("Open STARK LAB when I log in", isOn: Binding(
+                get: { loginItem.isOn }, set: { loginItem.set($0) }))
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            switch loginItem.status {
+            case .needsApproval:
+                note("macOS needs you to approve it. Press the button, then switch STARK LAB on in Login Items.")
+                Button("OPEN LOGIN ITEMS") { loginItem.openSystemSettings() }
+                    .buttonStyle(HUDButtonStyle())
+            case .unavailable:
+                note("macOS couldn't find this copy of STARK LAB to start at login. Quit it, open it from where you keep it, and try again.")
+            default:
+                note("At login STARK starts quietly: no windows. Find it in the menu bar, press "
+                    + "\(GlobalTalkShortcut.label) to talk, or click its Dock icon to show it. Closing the "
+                    + "windows leaves it running; quit it from the menu bar icon or with ⌘Q.")
+            }
+            if let problem = loginItem.problem { note(problem) }
         }
         .font(Theme.body(12))
         .foregroundStyle(Theme.textPrimary)

@@ -202,6 +202,28 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## Login item, quiet start and menu bar
+
+Added 2 December 2026.
+
+- `LoginItem` wraps `SMAppService.mainApp` (register, unregister, status: enabled, not registered,
+  requires approval, not found). It is the system's own Login Items list, so there is no separate
+  launch agent to leave behind. `openSystemSettings` goes to the Login Items pane.
+- **Quiet start:** `LoginItem.launchedAtLogin` is true when the open-application Apple event carries
+  `keyAELaunchedAsLogInItem` (the standard check), or when `--background` is passed. Then
+  `DisplayCoordinator.start(showWindows: false)` makes both windows but does not order them front,
+  and the app does not activate. The first call to `bringForward`, `showStage`, `showControlPanel`
+  or `toggleStageFullScreen` arranges and shows them (`revealIfNeeded`). The hidden stage reports
+  itself not visible, so the reactor stops drawing.
+- `applicationShouldTerminateAfterLastWindowClosed` is now false: STARK lives on in the menu bar.
+- `MenuBarItem` is an `NSStatusItem` with a template image drawn in code; its menu is refreshed when
+  it opens (`menuNeedsUpdate`).
+- The icon (`Resources/AppIcon.icns`, referenced by `CFBundleIconFile`, copied by `build-app.sh`) is
+  the reactor drawn by the Windows version's `reactor.js` into a rounded square with a transparent margin.
+- Not testable by `swift test`: registering needs a real app bundle and a login. The `--background`
+  flag exists so the quiet start can be tried without logging out; the real login launch has to be
+  tried by logging out and in.
+
 ## Timers and alarms
 
 Added 2 December 2026.
@@ -369,6 +391,14 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **Login item, quiet start, menu bar, icon (added 2 December 2026).** The quiet start was checked
+  by launching with `--background` (both windows exist, none on screen), and the user confirmed the
+  menu-bar icon appears. Not confirmed (the user committed before reporting on them): the menu
+  items, closing windows leaving it running, the login switch, and a real login. Note: this macOS
+  does not list STARK's status item among `CGWindowList` windows, so it can't be checked by script.
+  Open questions: whether macOS accepts this self-signed app as a login item from its current
+  folder, whether the login launch really arrives with the login-item flag, and how the menu-bar
+  icon and Dock icon look.
 - **Timers and alarms (added 2 December 2026).** Parsing, replies, announcements and the store are
   tested (the store with a real-time script). Not tried in the app: macOS's notification prompt,
   the chime and spoken alert, the advance notification when STARK is closed, behaviour across real

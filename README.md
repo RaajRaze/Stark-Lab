@@ -205,6 +205,25 @@ searched on every command, so newly installed apps work without a restart.
 - **Not opened:** apps elsewhere, such as in Downloads or on the Desktop, and
   files, folders or websites. Apps nested more than one subfolder deep aren't found.
 
+## Opening at login, and the menu bar
+
+- **Open at login:** switch on **Open STARK LAB when I log in** in the **STARTUP** panel of the control
+  window, or choose **Open at Login** from the menu-bar icon. It is the same list as System Settings >
+  General > Login Items, so you can also switch it off there. macOS may show a "Background items
+  added" notice the first time; if the switch says macOS needs approval, press **OPEN LOGIN ITEMS**
+  and switch STARK LAB on.
+- **A quiet start:** when macOS starts STARK at login it opens no windows. The clap listener, the
+  ⌃⌥Space shortcut, timers and alarms all work straight away. To see the interface, click its Dock
+  icon, use the menu-bar icon, or clap twice.
+- **The menu-bar icon** (a small reactor) has: Show STARK, Show Control Panel, Talk or Send, Stop,
+  Open at Login (ticked when on), and Quit STARK LAB.
+- **Closing the windows no longer quits STARK.** It keeps running so timers and the shortcut keep
+  working. Quit it from the menu-bar icon or with ⌘Q.
+- **Keep the app where it is.** The login item points at the copy you switched it on for. If you move
+  `STARK LAB.app` (for example into Applications), switch the setting off and on again. The build
+  script replaces `build/STARK LAB.app` in place, so rebuilding keeps it working.
+- To try the quiet start without logging out: `open "build/STARK LAB.app" --args --background`.
+
 ## Timers and alarms
 
 - **Timers:** "set a timer for 10 minutes", "set a 5 minute timer for pasta", "start a timer for an

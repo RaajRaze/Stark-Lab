@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let routineStore = RoutineStore()
     private let fileFolder = FileFolder()
     private let timerStore = TimerStore()
+    private let loginItem = LoginItem()
+    private var menuBarItem: MenuBarItem?
     private var timerAlerts: TimerAlerts?
     private let talkShortcut = GlobalTalkShortcut()
     private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
@@ -30,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let displays = DisplayCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Started by macOS at login: stay out of the way until asked for.
+        let quietStart = LoginItem.launchedAtLogin
         NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.mainMenu = MainMenu.make(target: self)
 
@@ -57,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(fileFolder)
                 .environment(timerStore)
                 .environment(talkShortcut)
-                .environment(displays.controlActivity))
+                .environment(loginItem)
+                .environment(displays.controlActivity),
+            showWindows: !quietStart)
         monitor.start()
         clapListener.onDoubleClap = { [displays] in displays.bringForward() }
         // Push-to-talk and clap listening take turns with the microphone.
@@ -74,7 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Helps speech recognition hear routine names.
         speechInput.extraPhrases = { [routineStore, fileFolder] in routineStore.routines.map(\.name) + fileFolder.recognitionPhrases }
         fileFolder.refresh()  // So the file names are known to speech recognition from the start.
-        NSApp.activate()
+        menuBarItem = MenuBarItem(
+            session: session, loginItem: loginItem,
+            showStage: { [displays] in displays.bringForward() },
+            showControl: { [displays] in
+                displays.showControlPanel()
+                NSApp.activate()
+            })
+        if !quietStart { NSApp.activate() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -83,11 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         clapListener.userIsPresent()
         autoPlayer.refreshPermission()
         profilePicker.refreshPermission()
+        loginItem.refresh()
         intelligence.refresh()
     }
 
+    /// Closing the windows hides STARK instead of quitting it, so timers, the clap
+    /// listener and the shortcut keep working. Quit from the menu bar item or with ⌘Q.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        false
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -110,7 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func moveStageToNextDisplay(_ sender: Any?) { displays.moveStageToNextDisplay() }
     @objc func arrangeWindows(_ sender: Any?) { displays.arrange() }
     @objc func showStage(_ sender: Any?) { displays.bringForward() }
-    @objc func showControlPanel(_ sender: Any?) { displays.showControlPanel() }
+    @objc func showControlPanel(_ sender: Any?) {
+        displays.showControlPanel()
+        NSApp.activate()
+    }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(moveStageToNextDisplay) {

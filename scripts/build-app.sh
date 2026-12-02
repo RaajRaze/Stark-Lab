@@ -23,6 +23,8 @@ app="build/STARK LAB.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+mkdir -p "$app/Contents/Resources"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp "$binaries/StarkLab" "$app/Contents/MacOS/StarkLab"
 
 # macOS recognises an ad-hoc signed app only by its exact code, so after a change
