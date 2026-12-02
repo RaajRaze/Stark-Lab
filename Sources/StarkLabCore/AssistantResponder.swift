@@ -5,6 +5,47 @@
 public protocol AssistantResponder: Sendable {
     /// Returns the reply to the latest user message in `history`.
     func reply(to history: [ConversationMessage]) async throws -> String
+
+    /// The reply as it is written, so it can be shown and spoken before it is finished.
+    /// Each element holds the whole text so far; the last one has `isComplete` set.
+    /// The default delivers the finished reply in one piece.
+    func replyStream(to history: [ConversationMessage]) -> AsyncThrowingStream<ReplyProgress, Error>
+
+    /// Gets ready to answer soon, for example by loading a model. Never throws and
+    /// does nothing by default.
+    func prepare() async
+}
+
+/// How much of a reply exists so far.
+public struct ReplyProgress: Equatable, Sendable {
+    /// The whole reply so far, not just what is new.
+    public var text: String
+    /// True for the last element of a stream.
+    public var isComplete: Bool
+
+    public init(text: String, isComplete: Bool) {
+        self.text = text
+        self.isComplete = isComplete
+    }
+}
+
+extension AssistantResponder {
+    public func replyStream(to history: [ConversationMessage]) -> AsyncThrowingStream<ReplyProgress, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let text = try await reply(to: history)
+                    continuation.yield(ReplyProgress(text: text, isComplete: true))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    public func prepare() async {}
 }
 
 /// Stand-in for the AI. It makes no network calls and says so plainly.

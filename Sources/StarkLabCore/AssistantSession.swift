@@ -42,6 +42,11 @@ public final class AssistantSession {
     /// True during a real recording, as opposed to a preview of the animation.
     public var isRecording: Bool { state == .listening && !isPreviewing }
 
+    /// Lets the responder get ready (for example, load a model) ahead of a question.
+    public func prepare() {
+        Task { [responder] in await responder.prepare() }
+    }
+
     // MARK: - Voice
 
     /// The talk button: starts recording, or sends what has been said.
@@ -58,6 +63,7 @@ public final class AssistantSession {
         cancelExchange()  // Silences any reply before the microphone opens.
         isPreviewing = false
         state = .listening
+        prepare()  // The answer's model loads while the user is still speaking.
 
         exchange = Task { [weak self, input] in
             do {
@@ -97,14 +103,9 @@ public final class AssistantSession {
         state = .thinking
 
         let history = messages
-        exchange = Task { [weak self, responder, voice] in
+        exchange = Task { [weak self] in
             do {
-                let reply = try await responder.reply(to: history)
-                try Task.checkCancellation()
-                self?.beginSpeaking(reply)
-                await voice.speak(reply)
-                try Task.checkCancellation()
-                self?.state = .idle
+                try await self?.converse(history: history)
             } catch {
                 // A cancelled exchange has already been superseded; leave state alone.
                 guard !Task.isCancelled else { return }
@@ -112,6 +113,69 @@ public final class AssistantSession {
             }
         }
         return true
+    }
+
+    /// Shows the reply as it is written and speaks it a sentence at a time, so
+    /// STARK starts talking while the rest of the reply is still being made.
+    private func converse(history: [ConversationMessage]) async throws {
+        let (sentences, queue) = AsyncStream.makeStream(of: String.self)
+        async let finishedSpeaking: Void = speakAll(sentences)
+
+        var splitter = SentenceSplitter()
+        var messageID: UUID?
+        var queuedAny = false
+        var lastText = ""
+        var completed = false
+
+        do {
+            for try await progress in responder.replyStream(to: history) {
+                try Task.checkCancellation()
+                lastText = progress.text
+                completed = progress.isComplete
+                if !progress.text.isEmpty || progress.isComplete { show(progress.text, id: &messageID) }
+
+                // A reply that arrives whole is spoken whole, as one piece.
+                let pieces = progress.isComplete && !queuedAny
+                    ? [progress.text]
+                    : splitter.feed(progress.text, isFinal: progress.isComplete)
+                for piece in pieces {
+                    queuedAny = true
+                    queue.yield(piece)
+                }
+                if queuedAny { state = .speaking }
+            }
+            if !completed {  // A stream that ended without saying so.
+                for piece in splitter.feed(lastText, isFinal: true) { queue.yield(piece) }
+            }
+        } catch {
+            queue.finish()
+            await finishedSpeaking
+            throw error
+        }
+        queue.finish()
+        await finishedSpeaking
+        try Task.checkCancellation()
+        state = .idle
+    }
+
+    private func speakAll(_ sentences: AsyncStream<String>) async {
+        for await sentence in sentences {
+            if Task.isCancelled { return }
+            await voice.speak(sentence)
+        }
+    }
+
+    /// Adds the reply to the conversation, or updates it as more arrives.
+    private func show(_ text: String, id: inout UUID?) {
+        if let current = id, let index = messages.firstIndex(where: { $0.id == current }) {
+            let old = messages[index]
+            messages[index] = ConversationMessage(
+                role: old.role, text: text, id: old.id, timestamp: old.timestamp)
+        } else {
+            let message = ConversationMessage(role: .assistant, text: text)
+            id = message.id
+            messages.append(message)
+        }
     }
 
     /// Shows a state on demand so its animation can be inspected.
@@ -138,11 +202,6 @@ public final class AssistantSession {
             await current.value
             if exchange == current { return }
         }
-    }
-
-    private func beginSpeaking(_ reply: String) {
-        messages.append(ConversationMessage(role: .assistant, text: reply))
-        state = .speaking
     }
 
     private func fail(_ summary: String, with error: any Error) {

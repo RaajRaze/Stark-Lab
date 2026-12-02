@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         talkShortcut.onPress = { [weak self] in self?.session.toggleListening() }
         talkShortcut.start()
         listeningIndicator.start()
+        session.prepare()  // Loads the on-device model so the first answer isn't slow.
         // Helps speech recognition hear routine names.
         speechInput.extraPhrases = { [routineStore] in routineStore.routines.map(\.name) }
         NSApp.activate()

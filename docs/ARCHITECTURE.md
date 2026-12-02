@@ -136,6 +136,23 @@ double clap is exactly two, with quiet before and after.
   small sample. Seen in those runs: one garbled sentence in an electrolysis answer,
   and suggestions such as "You can open Chrome" or "open the email app", which
   mean you would do it yourself. **Check study answers against a reliable source.**
+- **Streaming (added 2 December 2026).** `AssistantResponder.replyStream` yields the
+  reply as it grows (`ReplyProgress`: the whole text so far, plus `isComplete`). The
+  default wraps `reply`, so commands and fakes still arrive in one piece and are spoken
+  whole, exactly as before. `ModelResponder` streams from `LanguageModel.stream`
+  (Apple's `streamResponse`), cleans each snapshot with `PlainText`, and holds each one
+  back a step so the last can be marked complete. `AssistantSession.converse` shows the
+  growing text and feeds `SentenceSplitter` (a sentence ends at . ! ? plus a space or
+  newline; abbreviations, decimals and list numbers don't count; sentences under 24
+  letters join the next) into a queue that a child task speaks one sentence at a time.
+  Stop or a new message cancels both. `prepare()` (called when listening starts and at
+  launch) prewarms the model.
+- **Measured on 2 December 2026** with a script against the real model: a warm reply
+  takes about 1.1 s to its first words and 1.1–4 s in total (the first sentence is
+  ready about 0.7 s before the end of a long answer), and a cold model took 2.9 s to
+  start against 1.2 s prewarmed. Small samples, one Mac. Streaming therefore saves
+  little on short answers; the bigger fixed costs are the 1.6 s end-of-speech pause
+  (`SpeechEndpointDetector.pause`) and the model's own ~1 s to first words.
 - It has also suggested saying "open Downloads", which can't work. The "not found"
   reply explains that only apps can be opened.
 
@@ -295,6 +312,9 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **Streaming replies (added 2 December 2026).** The user reported it works and feels
+  faster. No timings were taken in the app, and they didn't comment on the gap between
+  sentences or on the prewarm benefit separately.
 - **Global talk shortcut (added 2 December 2026).** The user reported it works, with the
   badge, from another app. Not checked: a second display, a full-screen app's Space, and
   whether the start sound is ever transcribed.
@@ -339,8 +359,8 @@ below is kept as the record of what hasn't been confirmed one by one.
    recognises the app by its bundle identifier plus that certificate, not by a
    per-build hash. Whether permissions survive a rebuild hasn't been observed yet.
    Permissions have to be granted once more after the first signed build.
-2. **Streaming replies,** speaking sentence by sentence to shorten the wait. The
-   responder protocol would need to return a sequence of text pieces.
+2. **Streaming replies — built 2 December 2026** (sentence by sentence, plus model
+   prewarming); the user confirmed it works and feels faster. Next lever: the 1.6 s end-of-speech pause.
 3. **A global talk shortcut — done 2 December 2026** (⌃⌥Space, with a floating
    LISTENING/THINKING badge). The user confirmed it works.
 4. **Three.js views.** A separate `WKWebView` module with Three.js bundled locally,

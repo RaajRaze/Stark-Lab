@@ -10,9 +10,7 @@ struct AppleLanguageModel: LanguageModel {
         guard #available(macOS 26.0, *) else {
             throw LanguageModelError.unavailable("The on-device model needs macOS 26 or later.")
         }
-        // Checked every time: Apple Intelligence can be switched on or off.
-        let status = IntelligenceStatus.current()
-        guard status == .ready else { throw LanguageModelError.unavailable(status.explanation) }
+        try Self.requireReady()
 
         // A fresh session per message, so the app's conversation is the only
         // memory. Clearing it really does make the model forget.
@@ -23,11 +21,59 @@ struct AppleLanguageModel: LanguageModel {
                 options: GenerationOptions(maximumResponseTokens: Self.maximumReplyTokens))
             return response.content
         } catch let error as LanguageModelSession.GenerationError {
-            switch error {
-            case .exceededContextWindowSize: throw LanguageModelError.tooLong
-            case .guardrailViolation, .refusal: throw LanguageModelError.declined
-            default: throw error
+            throw Self.translated(error)
+        }
+    }
+
+    /// The reply as the model writes it, so the first sentence can be spoken early.
+    func stream(instructions: String, context: ConversationContext) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                guard #available(macOS 26.0, *) else {
+                    continuation.finish(throwing: LanguageModelError.unavailable(
+                        "The on-device model needs macOS 26 or later."))
+                    return
+                }
+                do {
+                    try Self.requireReady()
+                    let session = LanguageModelSession(
+                        transcript: Self.transcript(instructions, context.earlier))
+                    let snapshots = session.streamResponse(
+                        to: context.prompt,
+                        options: GenerationOptions(maximumResponseTokens: Self.maximumReplyTokens))
+                    for try await snapshot in snapshots {
+                        continuation.yield(snapshot.content)
+                    }
+                    continuation.finish()
+                } catch let error as LanguageModelSession.GenerationError {
+                    continuation.finish(throwing: Self.translated(error))
+                } catch {
+                    continuation.finish(throwing: error)
+                }
             }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Loads the model ahead of the question; the first answer after a quiet spell
+    /// otherwise waits for it to load. Costs nothing if it is already loaded.
+    func prepare(instructions: String) async {
+        guard #available(macOS 26.0, *), IntelligenceStatus.current() == .ready else { return }
+        LanguageModelSession(instructions: instructions).prewarm()
+    }
+
+    /// Checked every time: Apple Intelligence can be switched on or off.
+    private static func requireReady() throws {
+        let status = IntelligenceStatus.current()
+        guard status == .ready else { throw LanguageModelError.unavailable(status.explanation) }
+    }
+
+    @available(macOS 26.0, *)
+    private static func translated(_ error: LanguageModelSession.GenerationError) -> Error {
+        switch error {
+        case .exceededContextWindowSize: LanguageModelError.tooLong
+        case .guardrailViolation, .refusal: LanguageModelError.declined
+        default: error
         }
     }
 

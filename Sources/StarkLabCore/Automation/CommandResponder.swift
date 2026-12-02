@@ -44,18 +44,53 @@ public struct CommandResponder: AssistantResponder {
         self.fallback = fallback
     }
 
-    public func reply(to history: [ConversationMessage]) async throws -> String {
-        guard let latest = history.last, latest.role == .user else {
-            return try await fallback.reply(to: history)
-        }
+    /// How a message will be answered.
+    private enum Route {
+        case routine(Routine)
+        case command(LocalCommand)
+        case model
+    }
+
+    private func route(for history: [ConversationMessage]) async -> Route {
+        guard let latest = history.last, latest.role == .user else { return .model }
         // Saved names can't clash with built-in commands, so order is safe.
-        if let routine = RoutineRules.match(latest.text, in: await routines()) {
-            return try await run(routine)
+        if let routine = RoutineRules.match(latest.text, in: await routines()) { return .routine(routine) }
+        if let command = parser.parse(latest.text) { return .command(command) }
+        return .model
+    }
+
+    public func reply(to history: [ConversationMessage]) async throws -> String {
+        switch await route(for: history) {
+        case .routine(let routine): return try await run(routine)
+        case .command(let command):
+            return try await execute(command, in: ApplicationCatalog(applications: installed()))
+        case .model: return try await fallback.reply(to: history)
         }
-        guard let command = parser.parse(latest.text) else {
-            return try await fallback.reply(to: history)
+    }
+
+    /// Commands answer in one piece. Anything else streams from the fallback.
+    public func replyStream(to history: [ConversationMessage]) -> AsyncThrowingStream<ReplyProgress, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if case .model = await route(for: history) {
+                        for try await progress in fallback.replyStream(to: history) {
+                            continuation.yield(progress)
+                        }
+                    } else {
+                        continuation.yield(ReplyProgress(text: try await reply(to: history), isComplete: true))
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
         }
-        return try await execute(command, in: ApplicationCatalog(applications: installed()))
+    }
+
+    public func prepare() async {
+        await fallback.prepare()
     }
 
     /// Runs each step in turn and reports what each one said. A step that fails

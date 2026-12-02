@@ -3,6 +3,31 @@ import Foundation
 /// A language model. The app supplies Apple's; tests supply a fake.
 public protocol LanguageModel: Sendable {
     func generate(instructions: String, context: ConversationContext) async throws -> String
+
+    /// The reply as the model writes it. Each element is the whole text so far.
+    /// The default waits for `generate` and delivers the finished text at once.
+    func stream(instructions: String, context: ConversationContext) -> AsyncThrowingStream<String, Error>
+
+    /// Loads whatever the model needs so the next answer starts sooner. Does nothing by default.
+    func prepare(instructions: String) async
+}
+
+extension LanguageModel {
+    public func stream(instructions: String, context: ConversationContext) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    continuation.yield(try await generate(instructions: instructions, context: context))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    public func prepare(instructions: String) async {}
 }
 
 public enum LanguageModelError: LocalizedError, Equatable {
@@ -62,6 +87,33 @@ public struct ModelResponder: AssistantResponder {
     }
 
     public func reply(to history: [ConversationMessage]) async throws -> String {
+        var last = ""
+        for try await progress in replyStream(to: history) { last = progress.text }
+        return last
+    }
+
+    public func replyStream(to history: [ConversationMessage]) -> AsyncThrowingStream<ReplyProgress, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    try await produce(for: history, into: continuation)
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    public func prepare() async {
+        await model.prepare(instructions: Self.instructions(on: now()))
+    }
+
+    private func produce(
+        for history: [ConversationMessage],
+        into output: AsyncThrowingStream<ReplyProgress, Error>.Continuation
+    ) async throws {
         guard var context = ConversationContext(history: history) else {
             throw LanguageModelError.emptyReply
         }
@@ -69,21 +121,36 @@ public struct ModelResponder: AssistantResponder {
 
         while true {
             try Task.checkCancellation()
+            // Each snapshot is passed on one step late, so the last one can be marked complete.
+            var held: String?
+            var passedOn = false
             do {
-                let raw = try await model.generate(instructions: instructions, context: context)
-                let reply = PlainText.clean(raw)
-                guard !reply.isEmpty else { throw LanguageModelError.emptyReply }
-                return reply
-            } catch LanguageModelError.tooLong where !context.earlier.isEmpty {
+                for try await snapshot in model.stream(instructions: instructions, context: context) {
+                    let text = PlainText.clean(snapshot)
+                    if let previous = held, !previous.isEmpty {
+                        output.yield(ReplyProgress(text: previous, isComplete: false))
+                        passedOn = true
+                    }
+                    held = text
+                }
+                guard let finished = held, !finished.isEmpty else { throw LanguageModelError.emptyReply }
+                output.yield(ReplyProgress(text: finished, isComplete: true))
+                return
+            } catch LanguageModelError.tooLong where !context.earlier.isEmpty && !passedOn {
                 // Forget the older half and try again.
                 let keep = context.earlier.count / 2
                 context = ConversationContext(
                     earlier: Array(context.earlier.suffix(keep)), prompt: context.prompt)
             } catch LanguageModelError.declined {
-                return "Sorry, I can't help with that one."
+                // Keep what was already said rather than replacing it.
+                let text = (held?.isEmpty == false && passedOn) ? held! : "Sorry, I can't help with that one."
+                output.yield(ReplyProgress(text: text, isComplete: true))
+                return
             } catch LanguageModelError.unavailable(let reason) {
-                return "I can't answer questions right now. \(reason) "
-                    + "I can still open your apps."
+                output.yield(ReplyProgress(
+                    text: "I can't answer questions right now. \(reason) I can still open your apps.",
+                    isComplete: true))
+                return
             }
         }
     }

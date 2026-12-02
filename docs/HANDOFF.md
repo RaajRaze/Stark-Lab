@@ -49,7 +49,7 @@ Maps, volume, Shortcuts, known sites like Netflix); clap-twice-to-return (key/cl
 Apple's sound classifier); custom routines; Apple Music search that opens the song in the
 Music app.
 
-**Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, and the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge.
+**Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge, and streaming replies ("works and feels faster").
 
 **Built but not yet confirmed working:**
 - (Both Accessibility features were confirmed by the user on 2 December 2026: **Netflix
@@ -90,6 +90,5 @@ Netflix site names and profile choosing, auto-play and signing changes, README/d
 Commit only when the user asks.
 
 ## Next ideas (all optional)
-Test the unconfirmed items above; faster spoken replies (stream by
-sentence); more tasks (calendar, timers); 3D Three.js interface (the one unbuilt item from
+Test the unconfirmed items above; more tasks (calendar, timers); 3D Three.js interface (the one unbuilt item from
 the original brief); app icon, install in Applications, open at login; an online backup.
