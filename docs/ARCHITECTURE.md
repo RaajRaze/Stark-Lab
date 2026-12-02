@@ -202,6 +202,29 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## Follow-up listening
+
+Added 2 December 2026.
+
+- `ReplyProgress.expectsFollowUp` is set on the final element of a reply. `ModelResponder` sets it for
+  a real answer (not for a refusal or "unavailable"). `CommandResponder` sets it for model replies
+  it passes through, and for its own replies when `asksForMore` is true: the text ends with "?" or
+  contains `Say “`. Confirmations and errors don't.
+- `AssistantSession.converse`, once it has spoken the whole reply and gone idle, calls
+  `listen(followUp: true)` if `listensForFollowUp`, the exchange came from the microphone
+  (`submit(_, spoken: true)`), the reply invited it, and nothing else (an announcement) has taken the
+  floor. Typed messages never qualify.
+- A follow-up waits 350 ms so STARK's own voice dies away, then the 6 s timer
+  (`followUpWindow`) starts at the moment the microphone opens. The first partial transcript cancels
+  the timer so nobody is cut off mid-sentence. On expiry with nothing said, `endSilentFollowUp`
+  cancels quietly (no "I didn't hear anything": `finishedListening` skips that for follow-ups).
+- `isFollowUp` is observable; the badge shows "LISTENING FOR A REPLY". The on/off switch is stored
+  in defaults (`listenForFollowUp`, default on) by the app, not by the core.
+- Found by tests: the timer originally started before the 350 ms pause and could end a follow-up
+  before the microphone opened.
+- Not covered by `swift test`: the real microphone (does STARK's own voice leak into the start of a
+  follow-up?), and how 6 s feels.
+
 ## Login item, quiet start and menu bar
 
 Added 2 December 2026.
@@ -391,6 +414,9 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **Follow-up listening (added 2 December 2026).** The logic is tested with a scripted microphone
+  (14 tests). Not tried with a real microphone: STARK's voice leaking into a follow-up, whether 6 s is
+  the right length, and whether the badge and sound cues feel right.
 - **Login item, quiet start, menu bar, icon (added 2 December 2026).** The quiet start was checked
   by launching with `--background` (both windows exist, none on screen), and the user confirmed the
   menu-bar icon appears. Not confirmed (the user committed before reporting on them): the menu

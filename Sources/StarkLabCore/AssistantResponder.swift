@@ -22,10 +22,14 @@ public struct ReplyProgress: Equatable, Sendable {
     public var text: String
     /// True for the last element of a stream.
     public var isComplete: Bool
+    /// True if the reply invites an answer, such as a real answer to a question or a question
+    /// back. After a spoken exchange, STARK then listens briefly for a follow-up.
+    public var expectsFollowUp: Bool
 
-    public init(text: String, isComplete: Bool) {
+    public init(text: String, isComplete: Bool, expectsFollowUp: Bool = false) {
         self.text = text
         self.isComplete = isComplete
+        self.expectsFollowUp = expectsFollowUp
     }
 }
 

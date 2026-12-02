@@ -18,12 +18,21 @@ public final class AssistantSession {
     public private(set) var isPreviewing = false
     /// Words recognised so far during the current recording.
     public private(set) var liveTranscript = ""
+    /// After a spoken answer that invites one, listen briefly for a reply without being asked to.
+    public var listensForFollowUp = true
+    /// True while the microphone is open for a follow-up, until the user speaks or the time runs out.
+    public private(set) var isFollowUp = false
 
     @ObservationIgnored private let responder: any AssistantResponder
     @ObservationIgnored private let voice: any SpeechOutput
     @ObservationIgnored private let input: (any SpeechInput)?
     @ObservationIgnored private var exchange: Task<Void, Never>?
     @ObservationIgnored private var announcements: [String] = []
+    @ObservationIgnored private let followUpWindow: Duration
+    @ObservationIgnored private var followUpWatchdog: Task<Void, Never>?
+    /// What the latest exchange was like, to decide whether to listen for a follow-up.
+    @ObservationIgnored private var exchangeWasSpoken = false
+    @ObservationIgnored private var replyInvitesFollowUp = false
     /// Called when the user stops everything (Stop, or the ⌘. key), so alarms can be silenced too.
     @ObservationIgnored public var onStop: (() -> Void)?
 
@@ -34,11 +43,13 @@ public final class AssistantSession {
     public init(
         responder: any AssistantResponder = OfflineResponder(),
         voice: any SpeechOutput = TimedSpeechOutput(),
-        input: (any SpeechInput)? = nil
+        input: (any SpeechInput)? = nil,
+        followUpWindow: Duration = .seconds(6)
     ) {
         self.responder = responder
         self.voice = voice
         self.input = input
+        self.followUpWindow = followUpWindow
         self.messages = [ConversationMessage(role: .assistant, text: Self.greeting)]
     }
 
@@ -64,18 +75,33 @@ public final class AssistantSession {
     }
 
     public func startListening() {
+        listen(followUp: false)
+    }
+
+    /// Opens the microphone. A follow-up waits a moment for STARK's own voice to die away, and
+    /// closes quietly if nothing is said in time.
+    private func listen(followUp: Bool) {
         guard let input else { return }
         cancelExchange()  // Silences any reply before the microphone opens.
         isPreviewing = false
+        isFollowUp = followUp
         state = .listening
         prepare()  // The answer's model loads while the user is still speaking.
 
         exchange = Task { [weak self, input] in
             do {
+                if followUp {
+                    try await Task.sleep(for: .milliseconds(350))
+                    try Task.checkCancellation()
+                    // The time to answer starts now that the microphone is opening.
+                    self?.startFollowUpTimer()
+                }
                 try Task.checkCancellation()
                 let heard = try await input.listen { partial in
                     guard let self, self.isRecording else { return }
                     self.liveTranscript = partial
+                    // Someone is speaking, so the time limit no longer applies.
+                    if !partial.isEmpty { self.stopFollowUpTimer() }
                 }
                 try Task.checkCancellation()
                 self?.finishedListening(heard)
@@ -86,11 +112,36 @@ public final class AssistantSession {
         }
     }
 
+    private func startFollowUpTimer() {
+        followUpWatchdog?.cancel()
+        followUpWatchdog = Task { [weak self, followUpWindow] in
+            try? await Task.sleep(for: followUpWindow)
+            guard !Task.isCancelled else { return }
+            self?.endSilentFollowUp()
+        }
+    }
+
+    private func stopFollowUpTimer() {
+        followUpWatchdog?.cancel()
+        followUpWatchdog = nil
+    }
+
+    /// Nobody answered: close the microphone without a word.
+    private func endSilentFollowUp() {
+        guard isFollowUp, state == .listening, liveTranscript.isEmpty else { return }
+        cancelExchange()
+        state = .idle
+    }
+
     private func finishedListening(_ heard: String) {
         liveTranscript = ""
-        if !send(heard) {
+        let wasFollowUp = isFollowUp
+        if !submit(heard, spoken: true) {
+            isFollowUp = false
             state = .idle
-            messages.append(ConversationMessage(role: .system, text: "I didn't hear anything."))
+            if !wasFollowUp {
+                messages.append(ConversationMessage(role: .system, text: "I didn't hear anything."))
+            }
         }
     }
 
@@ -99,10 +150,18 @@ public final class AssistantSession {
     /// Submits a message. Returns false if there was nothing to send.
     @discardableResult
     public func send(_ rawText: String) -> Bool {
+        submit(rawText, spoken: false)
+    }
+
+    /// `spoken` is true when the words came from the microphone, which is what makes
+    /// a follow-up possible afterwards.
+    private func submit(_ rawText: String, spoken: Bool) -> Bool {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
 
         cancelExchange()
+        exchangeWasSpoken = spoken
+        replyInvitesFollowUp = false
         isPreviewing = false
         messages.append(ConversationMessage(role: .user, text: text))
         state = .thinking
@@ -139,6 +198,7 @@ public final class AssistantSession {
                 try Task.checkCancellation()
                 lastText = progress.text
                 completed = progress.isComplete
+                if progress.isComplete { replyInvitesFollowUp = progress.expectsFollowUp }
                 if !progress.text.isEmpty || progress.isComplete { show(progress.text, id: &messageID) }
 
                 // A reply that arrives whole is spoken whole, as one piece.
@@ -163,6 +223,10 @@ public final class AssistantSession {
         await finishedSpeaking
         try Task.checkCancellation()
         state = .idle
+        // A timer going off may have taken the floor; otherwise listen for an answer.
+        if listensForFollowUp, exchangeWasSpoken, replyInvitesFollowUp, state == .idle, !isPreviewing {
+            listen(followUp: true)
+        }
     }
 
     private func speakAll(_ sentences: AsyncStream<String>) async {
@@ -233,6 +297,7 @@ public final class AssistantSession {
     }
 
     private func fail(_ summary: String, with error: any Error) {
+        isFollowUp = false
         liveTranscript = ""
         messages.append(
             ConversationMessage(role: .system, text: "\(summary): \(error.localizedDescription)"))
@@ -240,6 +305,8 @@ public final class AssistantSession {
     }
 
     private func cancelExchange() {
+        stopFollowUpTimer()
+        isFollowUp = false
         exchange?.cancel()
         exchange = nil
         voice.stop()

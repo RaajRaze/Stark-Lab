@@ -125,6 +125,18 @@ struct ControlPanelView: View {
                 note(voiceHelp)
             }
 
+            Toggle("Keep listening after a reply", isOn: Binding(
+                get: { session.listensForFollowUp },
+                set: {
+                    session.listensForFollowUp = $0
+                    UserDefaults.standard.set($0, forKey: "listenForFollowUp")
+                }))
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            note("After you ask by voice and STARK answers, the microphone opens for about 6 seconds so "
+                + "you can reply without pressing Talk. It closes quietly if you say nothing. Typed "
+                + "messages, confirmations such as “Opened Safari” and timer alerts never do this.")
+
             Toggle("Talk from any app (\(GlobalTalkShortcut.label))", isOn: $talkShortcut.isEnabled)
                 .toggleStyle(.switch)
                 .tint(Theme.electricBlue)

@@ -230,7 +230,7 @@ private struct Badge: View {
 
     private var title: String {
         switch model.mode {
-        case .listening: "LISTENING"
+        case .listening: session.isFollowUp && session.liveTranscript.isEmpty ? "LISTENING FOR A REPLY" : "LISTENING"
         case .thinking: "THINKING"
         case .reply: "STARK"
         }
@@ -239,7 +239,9 @@ private struct Badge: View {
     private var detail: String {
         switch model.mode {
         case .listening:
-            session.liveTranscript.isEmpty ? "Speak now. Press ⌃⌥Space to send." : "“\(session.liveTranscript)”"
+            session.liveTranscript.isEmpty
+                ? (session.isFollowUp ? "Go ahead, or stay quiet to finish." : "Speak now. Press ⌃⌥Space to send.")
+                : "“\(session.liveTranscript)”"
         case .thinking:
             "Working on it…"
         case .reply:

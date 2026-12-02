@@ -88,7 +88,7 @@ private func ask(_ text: String) -> [ConversationMessage] { [.init(role: .user, 
         #expect(seen == [
             ReplyProgress(text: "Hel", isComplete: false),
             ReplyProgress(text: "Hello th", isComplete: false),
-            ReplyProgress(text: "Hello there.", isComplete: true),
+            ReplyProgress(text: "Hello there.", isComplete: true, expectsFollowUp: true),
         ])
     }
 

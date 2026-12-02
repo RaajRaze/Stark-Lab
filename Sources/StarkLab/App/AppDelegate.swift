@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Started by macOS at login: stay out of the way until asked for.
         let quietStart = LoginItem.launchedAtLogin
+        session.listensForFollowUp = UserDefaults.standard.object(forKey: "listenForFollowUp") as? Bool ?? true
         NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.mainMenu = MainMenu.make(target: self)
 

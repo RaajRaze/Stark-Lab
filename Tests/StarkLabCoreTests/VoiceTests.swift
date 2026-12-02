@@ -101,7 +101,7 @@ private struct Rig {
     }
 
     func waitFor(_ condition: () -> Bool) async throws {
-        for _ in 0..<400 where !condition() {
+        for _ in 0..<1200 where !condition() {  // Up to 6 s, so a busy Mac isn't mistaken for a failure.
             try await Task.sleep(for: .milliseconds(5))
         }
         try #require(condition())

@@ -78,7 +78,9 @@ public struct CommandResponder: AssistantResponder {
                             continuation.yield(progress)
                         }
                     } else {
-                        continuation.yield(ReplyProgress(text: try await reply(to: history), isComplete: true))
+                        let text = try await reply(to: history)
+                        continuation.yield(ReplyProgress(
+                            text: text, isComplete: true, expectsFollowUp: Self.asksForMore(text)))
                     }
                     continuation.finish()
                 } catch {
@@ -91,6 +93,12 @@ public struct CommandResponder: AssistantResponder {
 
     public func prepare() async {
         await fallback.prepare()
+    }
+
+    /// A reply that asks something back ("How long should the timer run?") or tells the user what
+    /// to say ("Say “open” and the full name") is one the user is likely to answer.
+    static func asksForMore(_ reply: String) -> Bool {
+        reply.hasSuffix("?") || reply.contains("Say “")
     }
 
     /// Runs each step in turn and reports what each one said. A step that fails

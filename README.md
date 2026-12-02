@@ -205,6 +205,20 @@ searched on every command, so newly installed apps work without a restart.
 - **Not opened:** apps elsewhere, such as in Downloads or on the Desktop, and
   files, folders or websites. Apps nested more than one subfolder deep aren't found.
 
+## Follow-up listening
+
+After you ask something **by voice** and STARK answers, the microphone opens again for about
+6 seconds, so you can reply without pressing Talk. Say something and the conversation carries on; stay
+quiet and it closes by itself, with no "I didn't hear anything".
+
+- It happens after a real answer from the on-device model, and after STARK asks something back (for
+  example "How long should the timer run?") or tells you what to say.
+- It never happens after a typed message, after a confirmation such as "Opened Safari.", or after a
+  timer or alarm goes off.
+- Press ⌘. or Stop to close it at once. The badge shows **LISTENING FOR A REPLY**, and the microphone
+  indicator in the menu bar is on while it's open.
+- Switch it off with **Keep listening after a reply** in the Voice panel.
+
 ## Opening at login, and the menu bar
 
 - **Open at login:** switch on **Open STARK LAB when I log in** in the **STARTUP** panel of the control

@@ -134,7 +134,8 @@ public struct ModelResponder: AssistantResponder {
                     held = text
                 }
                 guard let finished = held, !finished.isEmpty else { throw LanguageModelError.emptyReply }
-                output.yield(ReplyProgress(text: finished, isComplete: true))
+                // A real answer invites a follow-up question.
+                output.yield(ReplyProgress(text: finished, isComplete: true, expectsFollowUp: true))
                 return
             } catch LanguageModelError.tooLong where !context.earlier.isEmpty && !passedOn {
                 // Forget the older half and try again.
