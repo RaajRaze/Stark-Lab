@@ -10,6 +10,8 @@ public enum AssistantAction: Equatable, Sendable {
     /// Search the web. `browser` is nil for the default browser.
     case webSearch(query: String, site: SearchSite, browser: String?)
     case website(address: String, browser: String?)
+    /// Open Netflix and choose a profile on its "Who's watching?" screen.
+    case netflixProfile(name: String, browser: String?)
     case note(text: String)
     case reminder(title: String, due: ReminderTime?)
     case map(place: String, directions: Bool)

@@ -7,14 +7,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let voiceSignal = VoiceSignal()
     private let clapListener = ClapListener()
     private let autoPlayer = MusicAutoPlayer()
+    private let profilePicker = NetflixProfilePicker()
+    private let routineStore = RoutineStore()
     private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
     private lazy var speechInput = SystemSpeechInput(signal: voiceSignal)
     private lazy var session = AssistantSession(
         // Commands are matched first; anything else goes to the on-device model.
         responder: CommandResponder(
             opener: WorkspaceApplicationOpener(),
-            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer)),
+            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker)),
             installed: { ApplicationScanner.standard.scan() },
+            routines: { [routineStore] in await routineStore.routines },
             fallback: ModelResponder(model: AppleLanguageModel())),
         voice: speechOutput, input: speechInput)
     private let intelligence = IntelligenceMonitor()
@@ -44,12 +47,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(voiceSignal)
                 .environment(clapListener)
                 .environment(autoPlayer)
+                .environment(profilePicker)
+                .environment(routineStore)
                 .environment(displays.controlActivity))
         monitor.start()
         clapListener.onDoubleClap = { [displays] in displays.bringForward() }
         // Push-to-talk and clap listening take turns with the microphone.
         speechInput.onCaptureChange = { [clapListener] in clapListener.setPaused(.recording, $0) }
         clapListener.start()
+        // Helps speech recognition hear routine names.
+        speechInput.extraPhrases = { [routineStore] in routineStore.routines.map(\.name) }
         NSApp.activate()
     }
 
@@ -58,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         speechInput.refreshAvailability()
         clapListener.userIsPresent()
         autoPlayer.refreshPermission()
+        profilePicker.refreshPermission()
         intelligence.refresh()
     }
 

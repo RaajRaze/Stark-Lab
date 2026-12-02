@@ -10,6 +10,8 @@ public protocol SystemControl: Sendable {
     func songSearchResults(from url: URL) async throws -> Data
     /// If the user has switched it on, double-clicks this song in Music.
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt
+    /// Presses a profile on Netflix's "Who's watching?" screen in the front browser.
+    func chooseNetflixProfile(named name: String) async throws -> ProfileChoice
     func shortcutNames() async throws -> [String]
     func runShortcut(named name: String) async throws
 }
@@ -64,6 +66,8 @@ public struct ActionPerformer: Sendable {
         case .website(let address, let browser):
             let used = try await open(WebAddress.site(address), in: browser, catalog: catalog)
             return "Opened \(address)\(used)."
+        case .netflixProfile(let name, let browser):
+            return try await netflixProfile(name, browser: browser, catalog: catalog)
         case .map(let place, let directions):
             try await open(WebAddress.map(place, directions: directions), in: nil, catalog: catalog)
             return directions ? "Showing directions to \(place)." : "Showing \(place) on the map."
@@ -228,6 +232,30 @@ public struct ActionPerformer: Sendable {
         }
         try Task.checkCancellation()
         try await system.open(song.link, using: music)
+    }
+
+    private func netflixProfile(
+        _ name: String, browser: String?, catalog: ApplicationCatalog
+    ) async throws -> String {
+        guard let page = URL(string: NetflixProfile.address) else {
+            throw ActionError.failed("I couldn't make a Netflix link.")
+        }
+        let used = try await open(page, in: browser, catalog: catalog)
+        let opened = "I opened Netflix\(used)."
+        switch try await system.chooseNetflixProfile(named: name) {
+        case .selected:
+            return "Opened Netflix\(used) and selected the profile “\(name)”."
+        case .unconfirmed:
+            return "\(opened) I pressed “\(name)”, but the profile screen is still showing, "
+                + "so I can't confirm it worked."
+        case .notFound(let seen):
+            return "\(opened) I couldn't find a profile called “\(name)” on the screen, so please "
+                + "choose it yourself. \(seen)"
+        case .needsPermission:
+            return "\(opened) Choosing a profile needs Accessibility permission, so please choose “\(name)” yourself."
+        case .off:
+            return "\(opened) Choosing profiles is switched off, so please choose “\(name)” yourself."
+        }
     }
 
     private func remind(_ title: String, _ due: ReminderTime?) async throws -> String {

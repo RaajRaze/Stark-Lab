@@ -27,8 +27,32 @@ turn **Speak replies aloud** off. More natural voices can be downloaded in Syste
 Settings, under Accessibility, in the spoken content settings. Restart STARK LAB
 afterwards.
 
-If you rebuild the app, macOS may ask for permission again, because each local
-build is signed differently.
+Without a signing certificate, macOS may ask for permission again after the app
+changes. See [Keeping permissions across rebuilds](#keeping-permissions-across-rebuilds).
+
+## Routines
+
+A routine runs several commands when you say its name. In the control window's
+**Routines** panel, press **New routine** (or **Edit**), enter a name and one
+command per line, and press **Save**. For example, **Study mode** contains:
+
+```
+set volume to 30
+open Notes
+```
+
+Say or type `study mode`, or `start`, `run`, `activate`, `turn on` or `begin`
+followed by the name. **Run** in the panel does the same. The whole name must be
+said, so "don't start study mode" does nothing.
+
+- A step can be any command STARK understands. Saving checks each one, and that
+  named apps are installed. It can't check things like playlist or shortcut names.
+- A name can't clash with a built-in command (such as "pause") or another routine.
+- Steps run in order, and the reply reports each. If one fails, the rest still run.
+  **Stop** (⌘.) ends the routine before the next step; finished steps aren't undone.
+- Limits: 20 routines, 10 steps each. A routine can't run another routine.
+- A `run shortcut` step does whatever that shortcut does, without asking again.
+- Study mode is only an example. It changes your volume and doesn't change it back.
 
 ## Clap to return
 
@@ -79,7 +103,7 @@ tasks inside any app.
 | Skill | Examples |
 |---|---|
 | Music | "open Apple Music and play a song", "play Believer by Imagine Dragons", "play my Gym playlist", "open Apple Music and search for Which One", "pause", "resume", "next song", "previous song" |
-| Web | "search for black holes", "open Safari and search for owls", "search YouTube for lo-fi", "go to apple.com", "open YouTube" |
+| Web | "search for black holes", "open Safari and search for owls", "search YouTube for lo-fi", "go to apple.com", "go to Netflix", "open Google Chrome and go to Netflix", "go to Netflix profile Raaj", "open YouTube" |
 | Notes | "make a note buy milk", "open Notes and write call the bank" |
 | Reminders | "remind me to call mum at 6 pm", "remind me in 10 minutes to stretch", "remind me tomorrow at 9 to pay rent" |
 | Maps | "directions to the airport", "find coffee shops on maps" |
@@ -88,7 +112,7 @@ tasks inside any app.
 
 - **Permission:** the first Music, Notes or Reminders task makes macOS ask whether
   STARK LAB may control that app. If you decline, turn it on later in System
-  Settings → Privacy & Security → Automation. Rebuilding may make macOS ask again.
+  Settings → Privacy & Security → Automation.
 - **Music:** only songs in your library start playing by themselves, in the Music
   app. For a search, or a song that isn't in your library, STARK asks the Music app
   to open the song's page, and **you press Play**. Nothing opens in a browser. A
@@ -105,8 +129,9 @@ tasks inside any app.
   what it found.
   - Accessibility permission would let an app control other apps. STARK's code uses
     it only to read Music's front window and click inside Music.
-  - After each rebuild, macOS stops honouring the old permission even if the switch
-    looks on. Remove STARK LAB from the Accessibility list (−) and add it again.
+  - With ad-hoc signing, macOS stops honouring this permission after the app
+    changes, even if the switch looks on. Remove STARK LAB from the Accessibility
+    list (−) and add it again, or set up a signing certificate (see below).
 - **Song and artist names:** one of the artists you name must match, so "Drake and
   Central C" finds a track credited to "Drake & Central Cee", including artists
   named only in the title. STARK won't play a different artist's version. Titles
@@ -116,6 +141,25 @@ tasks inside any app.
   "today" or "tomorrow". With no am or pm, STARK picks the next such time (daytime
   for tomorrow) and tells you. Other wording, such as "on Friday", stays in the
   title with no alert, and STARK says so.
+- **Websites:** besides domains such as `apple.com`, STARK knows these names: YouTube,
+  Gmail, Google, Wikipedia, Instagram, GitHub, Netflix, Prime Video, Disney Plus and
+  Spotify. "Open Netflix" or "go to Netflix" opens the site. An installed app of the
+  same name is opened instead of the site by "open". A **search** is only done when you
+  say "search", so "search for Netflix" searches Google.
+- **Netflix profiles (experimental):** "go to Netflix profile Raaj" (or "open Netflix as
+  Raaj") opens Netflix in your browser, waits for the "Who's watching?" screen, then
+  presses the profile with exactly that name. Capitals and punctuation don't matter
+  ("Hakim" finds "Hakim!"), but extra words do. It needs the same **Accessibility**
+  permission as Music auto-play, and macOS offers to open its settings the first time.
+  - It looks only inside the web page, requires the "Who's watching?" heading, and
+    presses only if exactly one profile matches. It never types and never enters a
+    profile PIN or password. If a PIN is needed, you enter it.
+  - It says "selected" only once the profile screen has gone away. Otherwise it says
+    what it saw, and **Last attempt** in the control window shows counts.
+  - It works in Chrome, Safari and a few other browsers. Netflix can change its page
+    and break it. A profile screen in another language isn't recognised.
+  - Put it in a routine, such as Movie mode: `open Google Chrome and go to Netflix
+    profile Raaj`. The switch **Choose the profile I name** turns it off.
 - **Searches** use Google in your browser. Your search words go to the website, as
   with any search. Maps works the same way through Apple Maps.
 - **Shortcuts:** make one in Apple's Shortcuts app, then run it by its exact name.
@@ -175,6 +219,40 @@ only the Command Line Tools, the tests need extra search paths that the test
 script adds.
 
 Xcode users can open `Package.swift` directly to edit and debug.
+
+## Keeping permissions across rebuilds
+
+By default the app is *ad-hoc* signed, so macOS recognises it only by its exact
+code. After a change it looks like a new app. A signing certificate of your own
+keeps its identity the same. It's free and needs no Apple account.
+
+**Create it once** (either way):
+
+- **Automatic:** run `./scripts/create-signing-certificate.sh`. It adds the certificate
+  and its private key to your login keychain, does nothing if it already exists, and
+  pre-authorises no program to use the key.
+- **By hand:** open Keychain Access (`open "/System/Library/CoreServices/Applications/Keychain
+  Access.app"`), choose **Keychain Access → Certificate Assistant → Create a
+  Certificate…**, set **Name** to exactly `STARK LAB Local Signing`, **Identity Type** to
+  **Self-Signed Root** and **Certificate Type** to **Code Signing**, then create it.
+
+Then run `./scripts/build-app.sh --run`. If macOS says `codesign` wants to use the key,
+enter your Mac password in that macOS window and choose **Allow**. The build should print
+`Signed with "STARK LAB Local Signing".`
+
+The first signed build counts as a new app once more, so grant permissions again.
+Later builds signed with the same certificate should keep them.
+
+- **Allow or Always Allow:** *Allow* asks again at each build. *Always Allow*
+  stops the questions, but then any program running under your account could use
+  `codesign` to sign itself as STARK LAB and receive its permissions, which may
+  include the microphone and Accessibility. *Allow* is safer. If a request to use
+  this key appears when you aren't building, choose **Deny**.
+- **Expiry:** one made in Keychain Access normally lasts a year; the script's lasts five. A replacement is
+  a new identity, so permissions have to be granted again.
+- **To remove it:** delete the certificate and its private key in Keychain Access.
+  Builds go back to ad-hoc signing.
+- This is for your own Mac only. It doesn't make the app suitable to share.
 
 ## Controls
 

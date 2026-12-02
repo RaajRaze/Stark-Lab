@@ -25,8 +25,22 @@ mkdir -p "$app/Contents/MacOS"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp "$binaries/StarkLab" "$app/Contents/MacOS/StarkLab"
 
-# Ad-hoc signature: enough to run on this Mac, not for distribution.
-codesign --force --sign - "$app"
+# macOS recognises an ad-hoc signed app only by its exact code, so after a change
+# it looks like a new app and permissions have to be granted again. Signing with
+# the same certificate each time keeps its identity. To create one, see "Keeping
+# permissions across rebuilds" in README.md. Neither kind is for distribution.
+identity="STARK LAB Local Signing"
+identities="$(security find-identity -p codesigning)"
+if [[ "$identities" == *"\"$identity\""* ]]; then
+    # If this fails, the build stops rather than quietly signing another way.
+    codesign --force --sign "$identity" "$app"
+    echo "Signed with \"$identity\"."
+else
+    codesign --force --sign - "$app"
+    echo "No \"$identity\" certificate found, so this build is ad-hoc signed."
+    echo "macOS may ask for permissions again after code changes."
+fi
+codesign --verify --strict "$app"
 
 echo "Built $app"
 if $run; then

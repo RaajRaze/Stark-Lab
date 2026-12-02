@@ -42,6 +42,8 @@ final class SystemSpeechInput: SpeechInput {
 
     /// Told when push-to-talk starts and stops using the microphone.
     @ObservationIgnored var onCaptureChange: (Bool) -> Void = { _ in }
+    /// More words the recogniser should expect, such as routine names.
+    @ObservationIgnored var extraPhrases: () -> [String] = { [] }
 
     @ObservationIgnored private let signal: VoiceSignal
     @ObservationIgnored private let recognizer: SFSpeechRecognizer?
@@ -112,7 +114,7 @@ final class SystemSpeechInput: SpeechInput {
         // Hints help with unusual app names. Apple suggests at most 100.
         let appNames = ApplicationScanner.standard.scan().map(\.name)
         let phrases = ["STARK", "play a song", "next song", "remind me to", "search for", "shortcut"]
-        request.contextualStrings = Array((phrases + appNames).prefix(100))
+        request.contextualStrings = Array((extraPhrases() + phrases + appNames).prefix(100))
 
         // Claim the microphone before opening it.
         onCaptureChange(true)

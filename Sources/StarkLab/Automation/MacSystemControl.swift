@@ -5,6 +5,11 @@ import StarkLabCore
 /// list, never through a shell.
 struct MacSystemControl: SystemControl {
     let autoPlayer: MusicAutoPlayer
+    let profilePicker: NetflixProfilePicker
+
+    func chooseNetflixProfile(named name: String) async throws -> ProfileChoice {
+        try await profilePicker.choose(profile: name)
+    }
 
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt {
         try await autoPlayer.play(songTitled: title)

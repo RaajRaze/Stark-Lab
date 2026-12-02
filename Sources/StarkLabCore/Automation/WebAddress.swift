@@ -10,6 +10,8 @@ public enum WebAddress {
     private static let knownSites = [
         "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com",
         "wikipedia": "wikipedia.org", "instagram": "instagram.com", "github": "github.com",
+        "netflix": "netflix.com", "prime video": "primevideo.com", "disney plus": "disneyplus.com",
+        "spotify": "open.spotify.com",
     ]
 
     /// A bare domain such as "apple.com". Paths and other schemes are refused,
@@ -25,6 +27,11 @@ public enum WebAddress {
     }
 
     static func knownSite(_ name: String) -> String? { knownSites[name.lowercased()] }
+
+    /// A domain such as "apple.com", or a well-known site's name such as "netflix".
+    static func address(for text: String) -> String? {
+        recognise(text) ?? knownSite(text)
+    }
 
     public static func site(_ address: String) -> URL? {
         guard let domain = recognise(address) else { return nil }

@@ -16,11 +16,11 @@ public enum LocalCommand: Equatable, Sendable {
 /// after optional polite words. So "don't open Chrome" and "how do I open
 /// Chrome?" do nothing.
 public struct CommandParser: Sendable {
-    private static let leadingFillers = [
+    static let leadingFillers = [
         "hey stark", "ok stark", "okay stark", "stark", "please",
         "can you", "could you", "would you", "will you",
     ]
-    private static let trailingFillers = ["for me", "please", "now"]
+    static let trailingFillers = ["for me", "please", "now"]
     private static let openVerbs = ["open up", "open", "launch"]
     private static let joiners = ["and then", "then", "and"]
 
@@ -36,6 +36,9 @@ public struct CommandParser: Sendable {
         guard let rest = words.after(Self.openVerbs) else {
             return actions.parse(words).map(LocalCommand.perform)
         }
+
+        // "open Netflix profile Raaj" would otherwise be taken for an app's name.
+        if let profile = actions.netflixProfile(words) { return .perform(profile) }
 
         // "open youtube.com"
         if let address = WebAddress.recognise(rest.phrase) {

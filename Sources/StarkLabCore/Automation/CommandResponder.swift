@@ -26,6 +26,7 @@ public struct CommandResponder: AssistantResponder {
     private let opener: any ApplicationOpening
     private let performer: ActionPerformer?
     private let installed: @Sendable () -> [InstalledApplication]
+    private let routines: @Sendable () async -> [Routine]
     private let fallback: any AssistantResponder
 
     /// `installed` is asked on every command, so new apps work straight away.
@@ -33,21 +34,53 @@ public struct CommandResponder: AssistantResponder {
         opener: any ApplicationOpening,
         performer: ActionPerformer? = nil,
         installed: @escaping @Sendable () -> [InstalledApplication],
+        routines: @escaping @Sendable () async -> [Routine] = { [] },
         fallback: any AssistantResponder = OfflineResponder()
     ) {
         self.opener = opener
         self.performer = performer
         self.installed = installed
+        self.routines = routines
         self.fallback = fallback
     }
 
     public func reply(to history: [ConversationMessage]) async throws -> String {
-        guard let latest = history.last, latest.role == .user,
-              let command = parser.parse(latest.text) else {
+        guard let latest = history.last, latest.role == .user else {
             return try await fallback.reply(to: history)
         }
-        let catalog = ApplicationCatalog(applications: installed())
+        // Saved names can't clash with built-in commands, so order is safe.
+        if let routine = RoutineRules.match(latest.text, in: await routines()) {
+            return try await run(routine)
+        }
+        guard let command = parser.parse(latest.text) else {
+            return try await fallback.reply(to: history)
+        }
+        return try await execute(command, in: ApplicationCatalog(applications: installed()))
+    }
 
+    /// Runs each step in turn and reports what each one said. A step that fails
+    /// is reported and the rest still run. Pressing Stop ends the routine.
+    private func run(_ routine: Routine) async throws -> String {
+        let catalog = ApplicationCatalog(applications: installed())
+        var results: [String] = []
+        for step in routine.steps.prefix(RoutineRules.maximumSteps) {
+            try Task.checkCancellation()
+            // Only built-in commands: a step never runs another routine.
+            guard let command = parser.parse(step) else {
+                results.append("I skipped “\(step)” because it isn't a command I know.")
+                continue
+            }
+            do {
+                results.append(try await execute(command, in: catalog))
+            } catch {
+                try Task.checkCancellation()
+                results.append("“\(step)” failed: \(error.localizedDescription)")
+            }
+        }
+        return (["\(routine.name):"] + results).joined(separator: " ")
+    }
+
+    private func execute(_ command: LocalCommand, in catalog: ApplicationCatalog) async throws -> String {
         switch command {
         case .openApplication(let names):
             if let reply = try await openApp(names, in: catalog) { return reply }

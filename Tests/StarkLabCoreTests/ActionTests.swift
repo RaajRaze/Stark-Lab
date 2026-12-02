@@ -44,6 +44,23 @@ private func andDo(_ sentence: String) -> (app: String, action: AssistantAction?
         #expect(action("find coffee shops on maps") == .map(place: "coffee shops", directions: false))
     }
 
+    @Test func opensWellKnownSitesByName() {
+        #expect(action("go to Netflix") == .website(address: "netflix.com", browser: nil))
+        #expect(action("visit prime video") == .website(address: "primevideo.com", browser: nil))
+        #expect(action("go to netflix in Chrome") == .website(address: "netflix.com", browser: "chrome"))
+        #expect(andDo("open Google Chrome and go to Netflix")?.action
+            == .website(address: "netflix.com", browser: "google chrome"))
+        #expect(andDo("Open Safari and open Disney plus")?.action
+            == .website(address: "disneyplus.com", browser: "safari"))
+        // Still a search when asked to search.
+        #expect(action("open Google Chrome and search for “Netflix”") == nil)
+        #expect(andDo("open Google Chrome and search for “Netflix”")?.action
+            == .webSearch(query: "Netflix", site: .web, browser: "google chrome"))
+        // Not a site: nothing happens.
+        #expect(andDo("open Chrome and go to my files")?.action == nil)
+        #expect(action("go to the shops") == nil)
+    }
+
     @Test func notesRemindersVolumeAndShortcuts() {
         #expect(action("make a note buy Milk and eggs") == .note(text: "Buy Milk and eggs"))
         #expect(action("take a note that says call the Bank") == .note(text: "Call the Bank"))
@@ -189,14 +206,17 @@ private actor FakeSystem: SystemControl {
     private let failure: ActionError?
     private let catalogFor: @Sendable (String) -> Data
     private(set) var autoPlayed: [String] = []
+    private(set) var profilesChosen: [String] = []
+    private let profileResult: ProfileChoice
     private let autoPlayResult: AutoPlayAttempt
     private let nowPlaying: String
 
     init(
         output: String = "", failure: ActionError? = nil, catalog: Data = CatalogStub.reply([]),
         catalogFor: (@Sendable (String) -> Data)? = nil, autoPlay: AutoPlayAttempt = .off,
-        nowPlaying: String = ""
+        nowPlaying: String = "", profile: ProfileChoice = .selected
     ) {
+        self.profileResult = profile
         self.autoPlayResult = autoPlay
         self.nowPlaying = nowPlaying
         self.output = output
@@ -207,6 +227,11 @@ private actor FakeSystem: SystemControl {
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt {
         autoPlayed.append(title)
         return autoPlayResult
+    }
+
+    func chooseNetflixProfile(named name: String) async throws -> ProfileChoice {
+        profilesChosen.append(name)
+        return profileResult
     }
 
     func songSearchResults(from url: URL) async throws -> Data {
@@ -408,6 +433,14 @@ private actor NoOpener: ApplicationOpening {
         let opener = NoOpener()
         #expect(try await ask("open Brother iPrint and Scan", system: FakeSystem(), opener: opener)
             == "Opened Brother iPrint&Scan.")
+    }
+
+    @Test func netflixOpensItsSiteInChrome() async throws {
+        let system = FakeSystem()
+        #expect(try await ask("open Google Chrome and go to Netflix", system: system)
+            == "Opened netflix.com in Google Chrome.")
+        #expect(await system.links.map(\.url) == ["https://netflix.com"])
+        #expect(await system.links.map(\.app) == ["Google Chrome"])
     }
 
     @Test func aKnownSiteOpensWhenThereIsNoSuchApp() async throws {

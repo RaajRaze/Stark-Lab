@@ -9,6 +9,7 @@ struct ControlPanelView: View {
     @Environment(SystemSpeechOutput.self) private var speechOutput
     @Environment(ClapListener.self) private var clapListener
     @Environment(MusicAutoPlayer.self) private var autoPlayer
+    @Environment(NetflixProfilePicker.self) private var profilePicker
     @Environment(IntelligenceMonitor.self) private var intelligence
 
     var body: some View {
@@ -18,7 +19,9 @@ struct ControlPanelView: View {
                 voicePanel
                 clapPanel
                 autoPlayPanel
+                netflixPanel
                 commandPanel
+                RoutinesPanel()
                 statePanel
                 displayPanel
             }
@@ -123,6 +126,30 @@ struct ControlPanelView: View {
                 }
             }
             .disabled(!speechOutput.isEnabled)
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var netflixPanel: some View {
+        @Bindable var profilePicker = profilePicker
+        return HUDPanel(title: "NETFLIX PROFILES") {
+            Toggle("Choose the profile I name", isOn: $profilePicker.isEnabled)
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            if !profilePicker.isEnabled {
+                note("Off. “Go to Netflix profile Raaj” opens Netflix and you choose the profile.")
+            } else if profilePicker.hasPermission {
+                note("On. Say “go to Netflix profile Raaj”. STARK presses that name on Netflix's "
+                    + "“Who's watching?” screen. It never enters a profile PIN.")
+            } else {
+                note("Needs Accessibility permission, the same as Music auto-play. The first "
+                    + "time you ask for a profile, macOS will offer to open its settings.")
+            }
+            if let attempt = profilePicker.lastAttempt {
+                note("Last attempt: \(attempt)")
+                    .textSelection(.enabled)
+            }
         }
         .font(Theme.body(12))
         .foregroundStyle(Theme.textPrimary)

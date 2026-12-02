@@ -37,9 +37,10 @@ struct ActionParser: Sendable {
             }
             return parse(words).flatMap { if case .music = $0 { $0 } else { nil } }
         case .browser(let browser):
+            if let action = netflixProfile(words, browser: browser) { return action }
             if let action = web(words, browser: browser) { return action }
             if let address = words.after(["go to", "visit", "open", "load"]),
-               let site = WebAddress.recognise(address.phrase) {
+               let site = WebAddress.address(for: address.phrase) {
                 return .website(address: site, browser: browser)
             }
             return nil
@@ -60,8 +61,30 @@ struct ActionParser: Sendable {
 
     /// A task asked for directly.
     func parse(_ words: Words) -> AssistantAction? {
-        volume(words) ?? music(words) ?? shortcut(words) ?? note(words) ?? reminder(words)
+        netflixProfile(words, browser: nil) ?? volume(words) ?? music(words) ?? shortcut(words) ?? note(words) ?? reminder(words)
             ?? map(words) ?? web(words, browser: nil) ?? visit(words)
+    }
+
+    // MARK: - Netflix
+
+    /// "go to Netflix profile Raaj", "open Netflix as Raaj", "watch Netflix as Raaj".
+    func netflixProfile(_ words: Words, browser: String? = nil) -> AssistantAction? {
+        var words = words
+        var browser = browser
+        for name in Self.browsers {
+            if let rest = words.before(["in \(name)", "on \(name)"]) {
+                words = rest
+                browser = name
+                break
+            }
+        }
+        guard let name = words.after([
+            "go to netflix profile", "open netflix profile", "netflix profile", "switch to netflix profile",
+            "go to netflix as", "open netflix as", "watch netflix as", "go to netflix for",
+            "open netflix for", "watch netflix for",
+        ]) else { return nil }
+        let profile = name.removingEndings(["profile"]).text
+        return profile.isEmpty ? nil : .netflixProfile(name: profile, browser: browser)
     }
 
     // MARK: - Music
@@ -162,7 +185,7 @@ struct ActionParser: Sendable {
             }
         }
         guard let address = words.after(["go to", "visit"]),
-              let site = WebAddress.recognise(address.phrase) else { return nil }
+              let site = WebAddress.address(for: address.phrase) else { return nil }
         return .website(address: site, browser: browser)
     }
 

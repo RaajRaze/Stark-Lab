@@ -26,8 +26,10 @@ StarkLab (app: SwiftUI + AppKit)  ──depends on──▶  StarkLabCore (logic
 | `Automation/SongMatcher` | Chooses a track from what was asked for |
 | `Automation/AppleMusicCatalog` | Apple song search and safe Music links |
 | `Automation/AutoPlay` | Which on-screen title to click, and reading playback state |
+| `Automation/NetflixProfile` | Recognising Netflix's profile screen and a profile on it |
 | `Automation/AutomationScript` | The fixed AppleScripts |
 | `Automation/ReminderTime`, `WebAddress` | Alert times; safe web and map links |
+| `Routines/Routine` | User-defined command lists: matching and validation |
 | `Automation/InstalledApplications` | Scans app folders and matches spoken names |
 | `Automation/CommandResponder` | Runs a recognised command; passes other messages on |
 | `ConversationMessage` | One transcript entry |
@@ -50,6 +52,7 @@ StarkLab (app: SwiftUI + AppKit)  ──depends on──▶  StarkLabCore (logic
 | `Automation` | Opens apps and links; runs `osascript` and `shortcuts` |
 | `Voice` | On-device recognition, speech synthesis, live voice level |
 | `Intelligence` | Apple's Foundation Models adapter and availability |
+| `Routines` | Saved routines (`UserDefaults`) and their editor |
 
 ## Request flow
 
@@ -151,6 +154,38 @@ such as Terminal and Passwords.
   and ends a running script, but can't undo one that has already acted.
 - macOS leaves Safari out of folder listings, so the scanner adds it explicitly.
 
+## Netflix profiles (experimental)
+
+Netflix shows "Who's watching?" every time, and documents no way to open a profile
+by link. An unofficial `SwitchProfile?tkn=` link existed in old sources but was
+untested, so the developer chose to press the profile through Accessibility.
+
+- `NetflixProfilePicker` reads the front browser's focused window, only inside the
+  web area (so the browser's own profile button can't match), requires the heading
+  (`NetflixProfile.isPickerHeading`), and presses only if exactly one pressable item
+  matches the name. It sets `AXEnhancedUserInterface` (and `AXManualAccessibility`) so
+  Chrome builds its page tree. Chrome refuses `AXManualAccessibility` (error -25205) and
+  without `AXEnhancedUserInterface` exposes only its toolbar, never the page (found 2 December
+  2026 from the "Last attempt" diagnostics, which record counts only).
+- Only known browsers are touched. It never types, and PIN prompts are left to the user.
+- "Selected" requires the heading to disappear afterwards.
+- Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
+  after the `AXEnhancedUserInterface` fix. Other browsers are untested.
+
+## Routines
+
+A routine is a name plus command strings. `CommandResponder` matches the user's
+newest message against saved names first, then runs each step through the same
+parser and performer as a typed command. **Keep it that way:** a step must never
+get more power than a typed command, and must not run another routine or reach the
+model. Validation rejects names whose trigger phrases are already commands, which
+is what makes matching routines first safe. Saved data that can't be decoded is set
+aside under `routines.unreadable`.
+
+When testing the editor, don't trust background automation typing into the
+`TextEditor`: it scrambled the text, while typing through `NSTextView.insertText`
+in a harness kept the text and cursor correct.
+
 ## Music
 
 `musicFind` returns library tracks whose titles contain the text, `SongMatcher`
@@ -248,6 +283,13 @@ Animation layers.
 
 ## Not yet verified
 
+- **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
+  Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
+  with a PIN.
+- **Routines (added 1 December 2026).** In the app, the Study mode example ran both
+  steps, and the editor rejected an invalid routine. Saving a new routine, editing,
+  deleting and starting one by voice haven't been tried in the app.
+
 On 1 December 2026, after being given a list of features still to test, the user
 reported "Everything works". They didn't say which items they tried, so the list
 below is kept as the record of what hasn't been confirmed one by one.
@@ -277,7 +319,12 @@ below is kept as the record of what hasn't been confirmed one by one.
 
 ## Next milestones
 
-1. **Stable code signing,** so permissions survive rebuilds.
+1. **Stable code signing — done 2 December 2026.** A self-signed `STARK LAB Local
+   Signing` certificate (five years, from `scripts/create-signing-certificate.sh`)
+   is in the user's login keychain, and `build-app.sh` signs with it. macOS now
+   recognises the app by its bundle identifier plus that certificate, not by a
+   per-build hash. Whether permissions survive a rebuild hasn't been observed yet.
+   Permissions have to be granted once more after the first signed build.
 2. **Streaming replies,** speaking sentence by sentence to shorten the wait. The
    responder protocol would need to return a sequence of text pieces.
 3. **A global talk shortcut,** so you can talk while another app is in front.
