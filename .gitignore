@@ -10,3 +10,4 @@ xcuserdata/
 .env
 .env.*
 *.secret
+Reactor3D/node_modules/

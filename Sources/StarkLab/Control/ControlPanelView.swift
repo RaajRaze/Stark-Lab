@@ -14,6 +14,7 @@ struct ControlPanelView: View {
     @Environment(FileFolder.self) private var fileFolder
     @Environment(TimerStore.self) private var timerStore
     @Environment(LoginItem.self) private var loginItem
+    @Environment(StageStyle.self) private var stageStyle
     @Environment(IntelligenceMonitor.self) private var intelligence
 
     var body: some View {
@@ -374,6 +375,14 @@ struct ControlPanelView: View {
 
     private var displayPanel: some View {
         HUDPanel(title: "DISPLAYS", trailing: "\(displays.displays.count) CONNECTED") {
+            Toggle("3D reactor", isOn: Binding(get: { stageStyle.use3D }, set: { stageStyle.use3D = $0 }))
+                .toggleStyle(.switch)
+                .tint(Theme.electricBlue)
+            if let reason = stageStyle.unavailableReason, stageStyle.use3D {
+                note("\(reason) The flat reactor is shown instead.")
+            } else {
+                note("Drag the 3D reactor in the main window to turn it. It stops drawing when the window is hidden.")
+            }
             ForEach(displays.displays) { display in
                 displayRow(display)
             }

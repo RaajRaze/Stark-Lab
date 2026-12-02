@@ -238,6 +238,24 @@ searched on every command, so newly installed apps work without a restart.
 - **Not opened:** apps elsewhere, such as in Downloads or on the Desktop, and
   files, folders or websites. Apps nested more than one subfolder deep aren't found.
 
+## The 3D reactor
+
+The main window shows a 3D reactor, built with Three.js and bundled inside the app, so it works
+offline and loads nothing from the internet. It has a glowing core, a ring of blades, gyroscope rings,
+a tick ring, drifting particles and ripples, and it has the same four moods as the flat reactor:
+calm blue when idle, bright cyan with ripples while listening, indigo with orbiting nodes while
+thinking, and a pulse that follows your words while speaking.
+
+- **Drag it** to turn it, and scroll to move closer or further. It slowly turns by itself.
+- **Switch it off** with **3D reactor** in the Displays panel, or **Display > Use 3D Reactor**
+  (⌃⌘3), to go back to the flat reactor. If this Mac can't start 3D graphics, STARK falls back to the
+  flat one by itself and says so in the Displays panel.
+- **It's light on the Mac:** the glow is built from simple shapes with no heavy effects, an idle reactor
+  draws only 30 frames a second, it stops drawing when the window is hidden, and it lowers its
+  sharpness if frames start to take too long.
+- To change the scene, see `Reactor3D/` (it needs Node only for that; the built result is checked in).
+  `cd Reactor3D && npm install && npm test` runs its tests, and `npm run build` rebuilds the bundle.
+
 ## System controls
 
 | Say | What happens |

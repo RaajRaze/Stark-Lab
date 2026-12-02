@@ -1,0 +1,15 @@
+{
+  "name": "stark-lab-reactor3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The 3D reactor shown in STARK LAB's main window. Built into Resources/Reactor3D; only needed to change the scene.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

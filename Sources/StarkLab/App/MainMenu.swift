@@ -41,6 +41,8 @@ enum MainMenu {
         ])
 
         main.addSubmenu("Display", [
+            item("Use 3D Reactor", #selector(AppDelegate.toggle3DReactor(_:)), "3", [.command, .control], target: target),
+            .separator(),
             item("Toggle Stage Full Screen", #selector(AppDelegate.toggleStageFullScreen(_:)),
                  "f", [.command, .control], target: target),
             item("Move Stage to Next Display", #selector(AppDelegate.moveStageToNextDisplay(_:)),

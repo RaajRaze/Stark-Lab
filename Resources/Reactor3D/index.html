@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STARK LAB 3D reactor</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
+    #reactor { display: block; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
+    #reactor:active { cursor: grabbing; }
+  </style>
+</head>
+<body>
+  <canvas id="reactor" aria-label="3D reactor"></canvas>
+  <script src="reactor3d.js"></script>
+</body>
+</html>

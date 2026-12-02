@@ -202,6 +202,43 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Alex" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## The 3D reactor
+
+Added 2 December 2026. The one item left from the original brief.
+
+- **Source and build:** `Reactor3D/` is a small Node project (Three.js 0.187, esbuild). `npm run build`
+  bundles `src/main.js` and Three.js into one minified file (about 600 KB) at
+  `Resources/Reactor3D/reactor3d.js`, beside `index.html` and Three's MIT licence. The built files are
+  checked in, so building STARK LAB needs no Node. `build-app.sh` copies the folder into
+  `Contents/Resources/Reactor3D` before signing. A test fails if the checked-in bundle no longer matches
+  the source.
+- **Hosting:** `Reactor3DView` is an `NSViewRepresentable` around a `WKWebView` with a non-persistent data
+  store, a transparent background (`drawsBackground` off) and no browser menu. It loads the bundled page
+  with `loadFileURL`. Navigation to anything but that page is refused, pop-ups are refused, and the
+  page's Content-Security-Policy is `default-src 'none'; script-src 'self' file:`, so it cannot fetch,
+  open sockets or use `eval`. Checked in a real web view: an attempt to navigate away stayed on
+  the page and a `fetch` was blocked.
+- **Messages:** Swift to page only as `Reactor3DCommand` lines (`STARK.setState("listening")`,
+  `setLevel(0.500)`, `clearLevel()`, `pulse`, `setActive`), built from enum names and clamped numbers
+  and checked against a pattern before use (tested against injection). Page to Swift: only
+  `{type: "status", value: "ready" | "unsupported"}` on one named handler; anything else is ignored.
+- **Following the voice:** while listening or speaking and visible, a 30 Hz timer sends
+  `VoiceSignal.level()`; otherwise nothing is sent. Duplicate commands are skipped.
+- **Look:** transparent canvas over the SwiftUI backdrop. There is no bloom pass (it would break
+  transparency and cost battery); glow is additive shapes. Meshes and lines use premultiplied additive
+  blending; **sprites need `THREE.AdditiveBlending`**, because the sprite shader doesn't multiply by alpha
+  (using the other blend made a flat disc). Snapshotting a transparent WebGL view loses the glow, so
+  check pictures against an opaque page.
+- **Efficiency:** idle renders 30 fps, others 60; `setActive(false)` stops the loop when the stage isn't
+  visible (`WindowActivity`); the pixel ratio steps down (2, 1.5, 1) if frames overrun their budget for
+  1.5 s, never back up; reduced-motion removes rotation and drops to 15 fps. Measured about 55 fps in the
+  real web view.
+- **Switch and fallback:** `StageStyle` (`use3DReactor` in defaults, default on). If the page reports
+  `unsupported`, fails to load or is missing, `markUnavailable` shows the flat reactor without
+  changing the saved choice.
+- Not checked: how it looks and feels inside the full stage layout in the real window, battery use over a
+  long session, and external displays.
+
 ## System controls
 
 Added 2 December 2026. `AssistantAction.system(SystemAction)`.
@@ -443,6 +480,9 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **3D reactor (added 2 December 2026).** The scene was checked in Chromium and in a real `WKWebView`
+  (state changes, colour easing, about 55 fps, offline, locked down). The command layer is unit tested.
+  Not seen inside the full stage layout in the running app, nor over a long session for battery.
 - **System controls (added 2 December 2026).** Parsing, replies and safety limits are tested with a
   fake Mac (28 tests); brightness and battery were run for real. Not tried: dark mode, lock, display
   sleep, screenshot and the Do Not Disturb Shortcuts, nor the permission prompts they cause.

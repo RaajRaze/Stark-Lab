@@ -50,12 +50,28 @@ struct StageView: View {
 /// The reactor with its state readout.
 private struct ReactorStage: View {
     @Environment(AssistantSession.self) private var session
+    @Environment(StageStyle.self) private var style
+    @Environment(WindowActivity.self) private var activity
+    @Environment(VoiceSignal.self) private var voice
     @Environment(\.interfaceScale) private var scale
 
     var body: some View {
         VStack(spacing: 14 * scale) {
-            ReactorView(state: session.state)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                if style.isShowing3D {
+                    Reactor3DView(state: session.state, isActive: activity.isVisible, voice: voice) { status in
+                        switch status {
+                        case .ready: style.markAvailable()
+                        case .unavailable(let reason): style.markUnavailable(reason)
+                        }
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel("Assistant reactor, in 3D: \(session.state.rawValue)")
+                } else {
+                    ReactorView(state: session.state)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             StateReadout(
                 state: session.state, isPreviewing: session.isPreviewing,
                 transcript: session.liveTranscript)

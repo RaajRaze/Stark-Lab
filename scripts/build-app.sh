@@ -29,6 +29,8 @@ mkdir -p "$app/Contents/MacOS"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 mkdir -p "$app/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+# The 3D reactor page and its bundled Three.js (built from Reactor3D/, checked in so Node isn't needed).
+cp -R Resources/Reactor3D "$app/Contents/Resources/Reactor3D"
 cp "$binaries/StarkLab" "$app/Contents/MacOS/StarkLab"
 
 # macOS recognises an ad-hoc signed app only by its exact code, so after a change

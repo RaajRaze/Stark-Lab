@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let fileFolder = FileFolder()
     private let timerStore = TimerStore()
     private let loginItem = LoginItem()
+    private let stageStyle = StageStyle()
     private var menuBarItem: MenuBarItem?
     private var timerAlerts: TimerAlerts?
     private let talkShortcut = GlobalTalkShortcut()
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(speechOutput)
                 .environment(voiceSignal)
                 .environment(clapListener)
+                .environment(stageStyle)
                 .environment(displays.stageActivity),
             control: ControlPanelView()
                 .environment(session)
@@ -63,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(timerStore)
                 .environment(talkShortcut)
                 .environment(loginItem)
+                .environment(stageStyle)
                 .environment(displays.controlActivity),
             showWindows: !quietStart)
         monitor.start()
@@ -121,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func talk(_ sender: Any?) { session.toggleListening() }
+    @objc func toggle3DReactor(_ sender: Any?) { stageStyle.use3D.toggle() }
     @objc func stopAssistant(_ sender: Any?) { session.stop() }
     @objc func clearConversation(_ sender: Any?) { session.clearConversation() }
     @objc func toggleStageFullScreen(_ sender: Any?) { displays.toggleStageFullScreen() }
@@ -135,6 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(moveStageToNextDisplay) {
             return displays.displays.count > 1
+        }
+        if menuItem.action == #selector(toggle3DReactor) {
+            menuItem.state = stageStyle.use3D ? .on : .off
         }
         if menuItem.action == #selector(previewState) {
             menuItem.state = menuItem.representedObject as? String == session.state.rawValue ? .on : .off

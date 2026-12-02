@@ -52,6 +52,7 @@ Music app.
 **Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge, and streaming replies ("works and feels faster").
 
 **Built but not yet confirmed working:**
+- The 3D reactor (Three.js in a web view, built 2 December 2026; source in `Reactor3D/`, built files in `Resources/Reactor3D/`).
 - System controls: dark mode, brightness, Do Not Disturb (via two user Shortcuts), lock, display sleep, screenshot, battery (built 2 December 2026; brightness and battery checked on real hardware).
 - Follow-up listening (built 2 December 2026): the microphone reopens for 6 s after a spoken answer that invites a reply.
 - Open at login (the switch and a real login are untried), quiet start (checked with `--background`), menu-bar item (icon seen by the user; menu untried) and app icon (built 2 December 2026).
@@ -95,5 +96,4 @@ Netflix site names and profile choosing, auto-play and signing changes, README/d
 Commit only when the user asks.
 
 ## Next ideas (all optional)
-Test the unconfirmed items above; more tasks (calendar); 3D Three.js interface (the one unbuilt item from
-the original brief); install in Applications.
+Test the unconfirmed items above; more tasks (calendar); install in Applications.
