@@ -120,7 +120,8 @@ private struct Rig {
         #expect(rig.session.liveTranscript == "hello there")
 
         rig.session.toggleListening()  // Second press sends.
-        try await rig.waitFor { rig.session.state == .speaking }
+        // STARK is "speaking" a moment before the first sentence reaches the voice, so wait for the voice.
+        try await rig.waitFor { rig.session.state == .speaking && !rig.voice.spoken.isEmpty }
         #expect(rig.session.liveTranscript.isEmpty)
         #expect(rig.voice.spoken == ["echo: hello there"])
 
@@ -132,7 +133,7 @@ private struct Rig {
     @Test func talkingOverAReplySilencesItBeforeTheMicrophoneOpens() async throws {
         let rig = Rig()
         rig.session.send("first")
-        try await rig.waitFor { rig.session.state == .speaking }
+        try await rig.waitFor { rig.session.state == .speaking && rig.log.events.contains("voice start") }
 
         rig.session.startListening()
         try await rig.waitFor { rig.input.isOpen }
@@ -148,7 +149,7 @@ private struct Rig {
         rig.input.hear("half a sentence")
 
         rig.session.send("typed instead")
-        try await rig.waitFor { rig.session.state == .speaking }
+        try await rig.waitFor { rig.session.state == .speaking && rig.log.events.contains("voice start") }
 
         #expect(rig.log.events == ["mic open", "mic closed", "voice start"])
         #expect(!rig.session.messages.contains { $0.text == "half a sentence" })
