@@ -199,6 +199,32 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Raaj" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## Timers and alarms
+
+Added 2 December 2026.
+
+- **Parsing** (`TimerParser`, `DurationParser`): the sentence must begin with a timer form, so
+  "what is a timer" and "remind me to set a timer" do nothing. Lengths: digits or words,
+  "an hour and a half", "half an hour", "1 hour 30 minutes", a bare number meaning minutes.
+  Alarm times reuse `ReminderTime` (so "7" with no am/pm means the next 7 o'clock, and the reply
+  says am or pm). Cancelling never guesses: with several running and no name given, it lists them.
+- **Performing** (`ActionPerformer.timer`): replies say "set" only after `SystemControl.addTimer`
+  succeeded. Timers run 1 second to 24 hours.
+- **Keeping** (`TimerStore`, app): one `Task` per timer sleeping on the continuous clock, which counts
+  Mac sleep time, so a timer due during sleep fires on wake with its lateness reported. They are
+  saved as JSON in defaults (`starkTimers`) and rescheduled at launch; ones already past fire at
+  once. A `.userInitiatedAllowingIdleSystemSleep` activity stops App Nap delaying them without
+  keeping the Mac awake. Checked with a script using real 0.4–1.3 s timers (order, cancel, restart,
+  overdue); the app-level wiring is not covered by `swift test`.
+- **Alerting** (`TimerAlerts`): a Glass chime every 3 s up to 20 times, a spoken and written
+  announcement through `AssistantSession.announce`, and a notification. Each timer also gets a
+  notification scheduled 4 s after it is due, which only appears if STARK was closed (a running
+  STARK removes it when the timer fires). Foreground banners are silent because STARK chimes itself.
+- **Announcements** (`AssistantSession.announce`): queued and spoken only when the session is idle,
+  so they never talk over a recording or a reply. `stop()` clears the queue and calls `onStop`, which
+  silences the chime.
+- Not possible: waking a sleeping Mac or sounding while it is off.
+
 ## Files from one folder
 
 Added 2 December 2026. The user chooses a single folder (`FileFolder`, `NSOpenPanel`, stored
@@ -340,6 +366,10 @@ Animation layers.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
+- **Timers and alarms (added 2 December 2026).** Parsing, replies, announcements and the store are
+  tested (the store with a real-time script). Not tried in the app: macOS's notification prompt,
+  the chime and spoken alert, the advance notification when STARK is closed, behaviour across real
+  Mac sleep, and how speech recognition hears "ten minutes".
 - **Files from one folder (added 2 December 2026).** Matching, safety rules and the scan are
   tested, including on a real temporary folder with links, scripts and hidden files. Not tried
   in the app: choosing a folder, macOS's folder-access prompt, opening real files, and how

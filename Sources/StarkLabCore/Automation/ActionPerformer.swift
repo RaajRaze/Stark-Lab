@@ -19,6 +19,13 @@ public protocol SystemControl: Sendable {
     func chosenFolderFiles() async throws -> [FileEntry]?
     /// Opens one of those files in its usual app. Refuses anything outside the folder.
     func openFile(_ entry: FileEntry) async throws
+    /// Starts keeping a timer or alarm, which will go off at `fireDate`.
+    func addTimer(kind: StarkTimer.Kind, label: String?, fireDate: Date) async throws -> StarkTimer
+    /// The timers and alarms that haven't gone off yet, soonest first.
+    func activeTimers() async -> [StarkTimer]
+    func cancelTimers(ids: [UUID]) async
+    /// Stops anything that is ringing. True if something was.
+    func silenceAlerts() async -> Bool
 }
 
 extension SystemControl {
@@ -26,6 +33,12 @@ extension SystemControl {
     public func openFile(_ entry: FileEntry) async throws {
         throw ActionError.failed("I can't open files.")
     }
+    public func addTimer(kind: StarkTimer.Kind, label: String?, fireDate: Date) async throws -> StarkTimer {
+        throw ActionError.failed("I can't set timers.")
+    }
+    public func activeTimers() async -> [StarkTimer] { [] }
+    public func cancelTimers(ids: [UUID]) async {}
+    public func silenceAlerts() async -> Bool { false }
 }
 
 public enum ActionError: LocalizedError, Equatable {
@@ -92,9 +105,70 @@ public struct ActionPerformer: Sendable {
             return try await volume(change)
         case .shortcut(let name):
             return try await shortcut(name)
+        case .timer(let request):
+            return try await timer(request)
         case .openFile(let name):
             return try await openFile(named: name, explain: true) ?? "I couldn't open that file."
         }
+    }
+
+    // MARK: - Timers and alarms
+
+    private static let longestTimer = 86_400
+
+    private func timer(_ request: TimerAction) async throws -> String {
+        let start = now()
+        switch request {
+        case .needsDuration:
+            return "How long should the timer run? Say “set a timer for 10 minutes”."
+        case .needsAlarmTime:
+            return "What time should the alarm go off? Say “set an alarm for 7 am”, or “wake me up at 6:30”."
+        case .start(let seconds, let label):
+            guard (1...Self.longestTimer).contains(seconds) else {
+                return "Timers can run from one second to 24 hours. For a longer wait, set an alarm or a reminder."
+            }
+            _ = try await system.addTimer(kind: .timer, label: label, fireDate: start.addingTimeInterval(TimeInterval(seconds)))
+            return "\(TimerWords.titled(label, "timer")) set for \(TimerWords.duration(seconds))."
+        case .alarm(let time, let label):
+            guard let fire = time.date(from: start), fire > start else {
+                return "That time has already passed, so I haven't set an alarm."
+            }
+            _ = try await system.addTimer(kind: .alarm, label: label, fireDate: fire)
+            return "\(TimerWords.titled(label, "alarm")) set for \(TimerWords.clock(fire)) \(TimerWords.day(of: fire, from: start))."
+        case .list:
+            let active = await system.activeTimers()
+            guard !active.isEmpty else { return "You have no timers or alarms running." }
+            let described = active.map { TimerWords.describe($0, now: start) }
+            return "You have \(active.count == 1 ? "one" : String(active.count)): " + described.joined(separator: ". ") + "."
+        case .cancel(let kind, let label, let all):
+            return await cancel(kind: kind, label: label, all: all, now: start)
+        case .silence:
+            return await system.silenceAlerts() ? "Okay." : "Nothing is ringing. Say “cancel the timer” to cancel one."
+        }
+    }
+
+    private func cancel(kind: StarkTimer.Kind?, label: String?, all: Bool, now: Date) async -> String {
+        let noun = kind == .alarm ? "alarm" : (kind == .timer ? "timer" : "timer or alarm")
+        let candidates = await system.activeTimers().filter { kind == nil || $0.kind == kind }
+        guard !candidates.isEmpty else { return "You have no \(noun)s running." }
+
+        let chosen: [StarkTimer]
+        if all {
+            chosen = candidates
+        } else if let label {
+            chosen = candidates.filter { ($0.label ?? "").lowercased().contains(label) }
+            guard !chosen.isEmpty else { return "I couldn't find a \(noun) called “\(label)”." }
+        } else if candidates.count == 1 {
+            chosen = candidates
+        } else {
+            let listed = candidates.map { TimerWords.describe($0, now: now) }.joined(separator: ". ")
+            return "You have \(candidates.count) running: \(listed). Say “cancel the pasta timer”, for example, or “cancel all timers”."
+        }
+        await system.cancelTimers(ids: chosen.map(\.id))
+        if chosen.count == 1, let only = chosen.first {
+            return "Cancelled the \(TimerWords.describe(only, now: now).split(separator: ",").first.map(String.init)?.lowercased() ?? noun)."
+        }
+        return "Cancelled \(chosen.count) \(kind == nil ? "timers and alarms" : noun + "s")."
     }
 
     /// Opens a file from the chosen folder. With `explain`, says why when it can't;

@@ -18,6 +18,8 @@ public enum AssistantAction: Equatable, Sendable {
     case volume(VolumeChange)
     /// Run one of the user's own Shortcuts.
     case shortcut(name: String)
+    /// Set, list, cancel or silence timers and alarms.
+    case timer(TimerAction)
     /// Open a file from the one folder the user chose for this. Never anywhere else.
     case openFile(name: String)
 }

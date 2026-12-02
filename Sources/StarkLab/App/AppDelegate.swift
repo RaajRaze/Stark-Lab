@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let profilePicker = NetflixProfilePicker()
     private let routineStore = RoutineStore()
     private let fileFolder = FileFolder()
+    private let timerStore = TimerStore()
+    private var timerAlerts: TimerAlerts?
     private let talkShortcut = GlobalTalkShortcut()
     private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
     private lazy var speechInput = SystemSpeechInput(signal: voiceSignal)
@@ -17,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Commands are matched first; anything else goes to the on-device model.
         responder: CommandResponder(
             opener: WorkspaceApplicationOpener(),
-            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder)),
+            performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder, timerStore: timerStore)),
             installed: { ApplicationScanner.standard.scan() },
             routines: { [routineStore] in await routineStore.routines },
             fallback: ModelResponder(model: AppleLanguageModel())),
@@ -53,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(profilePicker)
                 .environment(routineStore)
                 .environment(fileFolder)
+                .environment(timerStore)
                 .environment(talkShortcut)
                 .environment(displays.controlActivity))
         monitor.start()
@@ -63,6 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         talkShortcut.onPress = { [weak self] in self?.session.toggleListening() }
         talkShortcut.start()
         listeningIndicator.start()
+        timerAlerts = TimerAlerts(store: timerStore) { [weak self] text in self?.session.announce(text) }
+        session.onStop = { [timerStore] in timerStore.silence() }
+        timerStore.start()
         session.prepare()  // Loads the on-device model so the first answer isn't slow.
         // Helps speech recognition hear routine names.
         speechInput.extraPhrases = { [routineStore, fileFolder] in routineStore.routines.map(\.name) + fileFolder.recognitionPhrases }

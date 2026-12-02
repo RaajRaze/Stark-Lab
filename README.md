@@ -202,6 +202,24 @@ searched on every command, so newly installed apps work without a restart.
 - **Not opened:** apps elsewhere, such as in Downloads or on the Desktop, and
   files, folders or websites. Apps nested more than one subfolder deep aren't found.
 
+## Timers and alarms
+
+- **Timers:** "set a timer for 10 minutes", "set a 5 minute timer for pasta", "start a timer for an
+  hour and a half", "timer for 90 seconds". From one second up to 24 hours.
+- **Alarms:** "set an alarm for 7 am", "wake me up at 6:30", "set an alarm for 7 am tomorrow",
+  "set an alarm in 30 minutes". With no am or pm, STARK picks the next time that clock reading
+  comes round and says which one it chose, so you can correct it.
+- **Checking and cancelling:** "how long is left on my timer", "what timers do I have", "cancel the
+  pasta timer", "cancel all timers", "cancel my alarm". If several are running and you don't say
+  which, STARK lists them and cancels nothing.
+- **When one goes off:** a chime repeats, STARK says so aloud, and a notification appears. Say "stop"
+  (or press ⌘.) to silence it. STARK never interrupts a conversation; it waits until it's finished.
+- **Remembered:** timers and alarms are saved, so they survive closing STARK. If STARK is closed
+  when one is due, a notification appears at that time; if the Mac is asleep, it goes off when you
+  wake the Mac, and STARK says how late it is. A Mac that is switched off can't wake you.
+- The **TIMERS AND ALARMS** panel in the control window lists what is running, with a CANCEL
+  button for each. macOS asks once to allow notifications.
+
 ## Opening files from one folder
 
 STARK can open files, but only from a single folder you choose. In the control window, under

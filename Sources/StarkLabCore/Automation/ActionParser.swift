@@ -61,7 +61,7 @@ struct ActionParser: Sendable {
 
     /// A task asked for directly.
     func parse(_ words: Words) -> AssistantAction? {
-        netflixProfile(words, browser: nil) ?? volume(words) ?? music(words) ?? shortcut(words) ?? note(words) ?? reminder(words)
+        timer(words) ?? netflixProfile(words, browser: nil) ?? volume(words) ?? music(words) ?? shortcut(words) ?? note(words) ?? reminder(words)
             ?? map(words) ?? web(words, browser: nil) ?? visit(words)
     }
 

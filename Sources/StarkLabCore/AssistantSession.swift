@@ -10,7 +10,9 @@ import Observation
 @MainActor
 @Observable
 public final class AssistantSession {
-    public private(set) var state: AssistantState = .idle
+    public private(set) var state: AssistantState = .idle {
+        didSet { if state == .idle { speakNextAnnouncement() } }
+    }
     public private(set) var messages: [ConversationMessage]
     /// True while a state is being shown manually rather than by a real exchange.
     public private(set) var isPreviewing = false
@@ -21,6 +23,9 @@ public final class AssistantSession {
     @ObservationIgnored private let voice: any SpeechOutput
     @ObservationIgnored private let input: (any SpeechInput)?
     @ObservationIgnored private var exchange: Task<Void, Never>?
+    @ObservationIgnored private var announcements: [String] = []
+    /// Called when the user stops everything (Stop, or the ⌘. key), so alarms can be silenced too.
+    @ObservationIgnored public var onStop: (() -> Void)?
 
     public static let greeting =
         "STARK LAB interface online. Ask me a question, or say “open Google Chrome”. "
@@ -189,7 +194,28 @@ public final class AssistantSession {
 
     /// Cancels any exchange, recording or preview and returns to idle.
     public func stop() {
+        announcements.removeAll()
+        onStop?()
         preview(.idle)
+    }
+
+    /// Says something STARK started itself, such as a timer going off. It waits for the
+    /// current conversation to finish so it never talks over you or cuts a reply short.
+    public func announce(_ text: String) {
+        announcements.append(text)
+        if state == .idle, !isPreviewing { speakNextAnnouncement() }
+    }
+
+    private func speakNextAnnouncement() {
+        guard state == .idle, !isPreviewing, !announcements.isEmpty else { return }
+        let text = announcements.removeFirst()
+        messages.append(ConversationMessage(role: .assistant, text: text))
+        state = .speaking
+        exchange = Task { [weak self, voice] in
+            await voice.speak(text)
+            guard !Task.isCancelled else { return }
+            self?.state = .idle  // Then the next announcement, if any, starts.
+        }
     }
 
     public func clearConversation() {

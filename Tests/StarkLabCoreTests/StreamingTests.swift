@@ -279,3 +279,65 @@ private final class PreparedInput: SpeechInput {
     func finish() { pending?.resume(returning: ""); pending = nil }
     func cancel() { pending?.resume(throwing: CancellationError()); pending = nil }
 }
+
+// MARK: - Announcements (timers and alarms going off)
+
+@MainActor
+@Suite struct AnnouncementTests {
+    private func makeSession(voice: RecordingVoice) -> AssistantSession {
+        AssistantSession(responder: OfflineResponder(latency: .milliseconds(30)), voice: voice)
+    }
+
+    @Test func speaksAtOnceWhenIdle() async throws {
+        let voice = RecordingVoice()
+        let session = makeSession(voice: voice)
+        session.announce("Time's up.")
+        try await waitUntil { voice.spoken == ["Time's up."] && session.state == .idle }
+        #expect(session.messages.last?.text == "Time's up.")
+        #expect(session.messages.last?.role == .assistant)
+    }
+
+    @Test func waitsForAConversationToFinishBeforeSpeaking() async throws {
+        let voice = RecordingVoice()
+        let session = makeSession(voice: voice)
+        session.send("hello")
+        session.announce("Time's up.")
+        #expect(session.state == .thinking)
+        #expect(voice.spoken.isEmpty)  // Not yet: STARK is answering.
+        try await waitUntil { voice.spoken.count == 2 && session.state == .idle }
+        #expect(voice.spoken.last == "Time's up.")
+    }
+
+    @Test func severalAnnouncementsComeOutInOrder() async throws {
+        let voice = RecordingVoice()
+        let session = makeSession(voice: voice)
+        session.announce("First.")
+        session.announce("Second.")
+        try await waitUntil { voice.spoken == ["First.", "Second."] && session.state == .idle }
+    }
+
+    @Test func stopClearsWaitingAnnouncementsAndTellsTheApp() async throws {
+        let voice = RecordingVoice()
+        let session = makeSession(voice: voice)
+        var stopped = 0
+        session.onStop = { stopped += 1 }
+        session.send("hello")
+        session.announce("Time's up.")
+        session.stop()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(stopped == 1)
+        #expect(voice.spoken.isEmpty)
+        #expect(session.state == .idle)
+    }
+
+    @Test func neverTalksOverARecording() async throws {
+        let voice = RecordingVoice()
+        let session = AssistantSession(responder: OfflineResponder(latency: .zero), voice: voice, input: PreparedInput())
+        session.startListening()
+        session.announce("Time's up.")
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(session.state == .listening)
+        #expect(voice.spoken.isEmpty)
+        session.stop()
+    }
+}

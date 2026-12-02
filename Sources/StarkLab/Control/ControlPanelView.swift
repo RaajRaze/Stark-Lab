@@ -12,6 +12,7 @@ struct ControlPanelView: View {
     @Environment(NetflixProfilePicker.self) private var profilePicker
     @Environment(GlobalTalkShortcut.self) private var talkShortcut
     @Environment(FileFolder.self) private var fileFolder
+    @Environment(TimerStore.self) private var timerStore
     @Environment(IntelligenceMonitor.self) private var intelligence
 
     var body: some View {
@@ -19,6 +20,7 @@ struct ControlPanelView: View {
             VStack(spacing: 14) {
                 status
                 voicePanel
+                timersPanel
                 clapPanel
                 autoPlayPanel
                 netflixPanel
@@ -163,6 +165,36 @@ struct ControlPanelView: View {
             note("The voice you hear depends on which are installed. Higher-quality versions are free: "
                 + "System Settings → Accessibility → Spoken Content → System Voice → Manage Voices, "
                 + "choose English (UK) Daniel, then restart STARK LAB and pick it above.")
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var timersPanel: some View {
+        HUDPanel(title: "TIMERS AND ALARMS") {
+            if timerStore.ringing.isEmpty && timerStore.timers.isEmpty {
+                note("None running. Say “set a timer for 10 minutes” or “wake me up at 7 am”.")
+            }
+            if !timerStore.ringing.isEmpty {
+                Button("STOP RINGING") { timerStore.silence() }
+                    .buttonStyle(HUDButtonStyle(isSelected: true))
+            }
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(timerStore.timers) { timer in
+                        HStack {
+                            Text(TimerWords.describe(timer, now: context.date))
+                                .font(Theme.body(12))
+                            Spacer(minLength: 6)
+                            Button("CANCEL") { timerStore.cancel(ids: [timer.id]) }
+                                .buttonStyle(HUDButtonStyle())
+                        }
+                    }
+                }
+            }
+            note("Timers and alarms are kept while STARK is open and are remembered if you close it. "
+                + "If STARK is closed or the Mac is asleep when one is due, it goes off when you open "
+                + "or wake the Mac. Say “stop” to silence one that is ringing.")
         }
         .font(Theme.body(12))
         .foregroundStyle(Theme.textPrimary)

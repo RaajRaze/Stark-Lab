@@ -7,6 +7,15 @@ struct MacSystemControl: SystemControl {
     let autoPlayer: MusicAutoPlayer
     let profilePicker: NetflixProfilePicker
     let fileFolder: FileFolder
+    let timerStore: TimerStore
+
+    func addTimer(kind: StarkTimer.Kind, label: String?, fireDate: Date) async throws -> StarkTimer {
+        await timerStore.add(kind: kind, label: label, fireDate: fireDate)
+    }
+
+    func activeTimers() async -> [StarkTimer] { await timerStore.timers }
+    func cancelTimers(ids: [UUID]) async { await timerStore.cancel(ids: ids) }
+    func silenceAlerts() async -> Bool { await timerStore.silence() }
 
     func chosenFolderFiles() async throws -> [FileEntry]? {
         try await fileFolder.files()
