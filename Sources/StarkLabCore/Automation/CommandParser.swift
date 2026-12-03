@@ -38,6 +38,7 @@ public struct CommandParser: Sendable {
         }
 
         // "open Netflix profile Alex" would otherwise be taken for an app's name.
+        if let show = actions.netflixPlay(words) { return .perform(show) }
         if let profile = actions.netflixProfile(words) { return .perform(profile) }
 
         // "open file budget", "open the document called notes"

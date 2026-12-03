@@ -14,6 +14,8 @@ public protocol SystemControl: Sendable {
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt
     /// Presses a profile on Netflix's "Who's watching?" screen in the front browser.
     func chooseNetflixProfile(named name: String) async throws -> ProfileChoice
+    /// Presses the title and then Play on Netflix's search page, in the front browser.
+    func playOnNetflix(title: String) async throws -> NetflixPlayResult
     func shortcutNames() async throws -> [String]
     func runShortcut(named name: String) async throws
     /// The files in the folder the user chose for voice commands, or nil if they haven't
@@ -39,6 +41,9 @@ public protocol SystemControl: Sendable {
 }
 
 extension SystemControl {
+    public func playOnNetflix(title: String) async throws -> NetflixPlayResult {
+        throw ActionError.failed("I can't play things on Netflix here.")
+    }
     public func weatherData(from url: URL) async throws -> Data {
         throw ActionError.failed("I can't check the weather here.")
     }
@@ -113,6 +118,8 @@ public struct ActionPerformer: Sendable {
             return "Opened \(address)\(used)."
         case .netflixProfile(let name, let browser):
             return try await netflixProfile(name, browser: browser, catalog: catalog)
+        case .netflixPlay(let title, let browser):
+            return try await netflixPlay(title, browser: browser, catalog: catalog)
         case .map(let place, let directions):
             try await open(WebAddress.map(place, directions: directions), in: nil, catalog: catalog)
             return directions ? "Showing directions to \(place)." : "Showing \(place) on the map."
@@ -524,6 +531,30 @@ public struct ActionPerformer: Sendable {
             return "\(opened) Choosing a profile needs Accessibility permission, so please choose “\(name)” yourself."
         case .off:
             return "\(opened) Choosing profiles is switched off, so please choose “\(name)” yourself."
+        }
+    }
+
+    private func netflixPlay(
+        _ title: String, browser: String?, catalog: ApplicationCatalog
+    ) async throws -> String {
+        let used = try await open(NetflixPlayer.searchURL(title), in: browser, catalog: catalog)
+        switch try await system.playOnNetflix(title: title) {
+        case .playing:
+            return "Playing \(title) on Netflix\(used)."
+        case .unconfirmed:
+            return "I pressed Play for \(title), but I couldn't confirm it started."
+        case .noTitle:
+            return "I opened Netflix's search, but I couldn't see a title called “\(title)”. "
+                + "Choose it there, or say its full name."
+        case .noPlayButton:
+            return "I opened \(title) on Netflix, but I couldn't find its Play button."
+        case .whoIsWatching:
+            return "Netflix is asking who's watching. Say “go to Netflix profile” and your name first."
+        case .needsPermission:
+            return "I searched Netflix for \(title). Pressing Play needs Accessibility permission, "
+                + "so please choose it yourself."
+        case .noBrowser:
+            return "I asked for Netflix's search, but the browser didn't stay in front, so I stopped."
         }
     }
 

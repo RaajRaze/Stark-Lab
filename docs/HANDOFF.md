@@ -70,7 +70,7 @@ GitHub Desktop and pushes again. GitHub Actions builds and publishes. The public
 sentence-by-sentence replies ("works and feels faster"); opening a file from their folder
 (`~/Desktop/Books/Textbooks`); the menu-bar icon appears; weather (3 Dec: asked about Canada, answered
 "Toronto" to "Which city?"); signing in with ChatGPT (Go plan) and a first answer; control of the Mac (writing in TextEdit, being
-asked before saving, refusing Terminal, playing a show on Netflix in Safari).
+asked before saving, refusing Terminal, playing a show on Netflix in Safari). The built-in Netflix play command (under 7 s).
 
 **Built, committed, never reported on** (they said "commit it" or moved on):
 - reply shown in the floating badge, and clicking it to read a long reply

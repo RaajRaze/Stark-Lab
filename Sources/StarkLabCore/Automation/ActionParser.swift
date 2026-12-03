@@ -37,6 +37,7 @@ struct ActionParser: Sendable {
             }
             return parse(words).flatMap { if case .music = $0 { $0 } else { nil } }
         case .browser(let browser):
+            if let action = netflixPlay(words, browser: browser) { return action }
             if let action = netflixProfile(words, browser: browser) { return action }
             if let action = web(words, browser: browser) { return action }
             if let address = words.after(["go to", "visit", "open", "load"]),
@@ -63,7 +64,7 @@ struct ActionParser: Sendable {
     func parse(_ words: Words) -> AssistantAction? {
         // In order: the first that recognises the sentence wins.
         let readers: [(Words) -> AssistantAction?] = [
-            { timer($0) }, { system($0) }, { weather($0) }, { netflixProfile($0, browser: nil) }, { volume($0) },
+            { timer($0) }, { system($0) }, { weather($0) }, { netflixPlay($0) }, { netflixProfile($0, browser: nil) }, { volume($0) },
             { music($0) }, { shortcut($0) }, { note($0) }, { reminder($0) },
             { map($0) }, { web($0, browser: nil) }, { visit($0) },
         ]
@@ -103,6 +104,31 @@ struct ActionParser: Sendable {
         ]) else { return nil }
         let profile = name.removingEndings(["profile"]).text
         return profile.isEmpty ? nil : .netflixProfile(name: profile, browser: browser)
+    }
+
+    /// "play The Middle on Netflix", "open Netflix and play The Middle".
+    func netflixPlay(_ words: Words, browser: String? = nil) -> AssistantAction? {
+        var words = words
+        var browser = browser
+        for name in Self.browsers {
+            if let rest = words.before(["in \(name)", "on \(name)"]) {
+                words = rest
+                browser = name
+                break
+            }
+        }
+        var title = words.after([
+            "open netflix and play", "open netflix and watch", "go to netflix and play",
+            "go to netflix and watch", "open netflix then play", "open netflix and then play",
+        ])
+        if title == nil {
+            title = words.before(["on netflix", "in netflix"])?.after(["play", "watch", "resume"])
+        }
+        // "the show Dark": keep a "the" that belongs to the name, as in "The Middle".
+        guard let name = title?.removingOpenings(["the show", "the series", "the movie", "the film"]),
+              !name.isAny(of: ["something", "anything", "it", "a show", "a movie", "a film", "some show"])
+        else { return nil }
+        return .netflixPlay(title: name.text, browser: browser)
     }
 
     // MARK: - Music

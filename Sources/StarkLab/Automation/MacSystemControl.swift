@@ -64,6 +64,10 @@ struct MacSystemControl: SystemControl {
         try await fileFolder.open(entry)
     }
 
+    func playOnNetflix(title: String) async throws -> NetflixPlayResult {
+        try await NetflixPlayer(screen: MacScreen(opener: WorkspaceApplicationOpener())).play(title)
+    }
+
     func chooseNetflixProfile(named name: String) async throws -> ProfileChoice {
         try await profilePicker.choose(profile: name)
     }

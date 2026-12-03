@@ -160,9 +160,14 @@ tasks inside any app.
 | Notes | "make a note buy milk", "open Notes and write call the bank" |
 | Reminders | "remind me to call mum at 6 pm", "remind me in 10 minutes to stretch", "remind me tomorrow at 9 to pay rent" |
 | Maps | "directions to the airport", "find coffee shops on maps" |
+| Netflix | "open Netflix and play The Middle", "play Dark on Netflix" (see below) |
 | Volume | "volume up", "volume down", "set volume to 40", "mute", "unmute" |
 | Shortcuts | "run shortcut Study Mode" |
 
+- **Playing on Netflix** is a fixed command, with no AI: it opens Netflix's search, presses the
+  title whose name matches exactly, then **Play** or **Resume**, and says "Playing" only if
+  Netflix's player appears. It needs Accessibility permission, a signed-in browser kept in front,
+  and the full name of the title. If Netflix asks who's watching, choose a profile first.
 - **Permission:** the first Music, Notes or Reminders task makes macOS ask whether
   STARK LAB may control that app. If you decline, turn it on later in System
   Settings → Privacy & Security → Automation.

@@ -220,6 +220,14 @@ untested, so the developer chose to press the profile through Accessibility.
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Alex" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 
+## Playing on Netflix
+
+Added 3 December 2026 because the same request through ChatGPT took 21 s. `NetflixPlayer` (core)
+uses `MacScreen`: open `netflix.com/search?q=…`, press the result whose name equals the title,
+press Play or Resume **only inside the pop-up**, and report playing only when the address is
+`netflix.com/watch/…`. It stops if a browser isn't in front, and never substitutes a similar
+title. It relies on how Netflix labels its page, so a redesign can break it.
+
 ## The 3D reactor
 
 Added 2 December 2026. The one item left from the original brief.
@@ -581,6 +589,9 @@ Animation layers.
 
 ## Not yet verified
 
+- **Netflix play command (added 3 December 2026).** The user reported that "open Netflix and play
+  The Middle" played in under 7 s in Safari. Not reported: other titles, a title not on Netflix,
+  Chrome or another browser, the "who's watching" screen, or a film with no pop-up.
 - **Controlling the Mac (added 3 December 2026).** The rules and the step loop are unit tested
   with a fake Mac and a scripted model. In the running app the user reported that writing a note
   into TextEdit worked, that saving asked first (and Cancel stopped it), and that it stayed out

@@ -197,6 +197,23 @@ actor MacScreen: MacOperating {
         return Self.describe(focused, number: 0, inDialog: false)
     }
 
+    func pageAddress() async -> String? {
+        guard let (_, application) = try? frontApplication(),
+              let window = Self.element(application, kAXFocusedWindowAttribute) else { return nil }
+        // The web area is found breadth first: it is near the top, above the page's thousands of items.
+        var queue = [window]
+        var visited = 0
+        while !queue.isEmpty, visited < 600 {
+            let node = queue.removeFirst()
+            visited += 1
+            if Self.string(node, kAXRoleAttribute) == "AXWebArea" {
+                return (Self.value(node, kAXURLAttribute) as? URL)?.absoluteString
+            }
+            queue += Self.value(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }
+        return nil
+    }
+
     // MARK: - Acting
 
     func open(_ application: InstalledApplication) async throws {

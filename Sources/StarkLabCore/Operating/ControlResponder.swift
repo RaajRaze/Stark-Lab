@@ -7,6 +7,8 @@ public protocol MacOperating: Sendable {
     func frontApp() async -> FrontApp?
     /// Reads the front window.
     func look() async throws -> ScreenSnapshot
+    /// The address of the web page in front, if the front window shows one.
+    func pageAddress() async -> String?
     /// Whatever has the cursor, if anything.
     func focusedElement() async -> ScreenElement?
     func open(_ application: InstalledApplication) async throws
@@ -16,6 +18,10 @@ public protocol MacOperating: Sendable {
     /// Inserts text into an element from the last look. Returns true if the field then shows it.
     func type(_ text: String, into element: ScreenElement) async throws -> Bool
     func press(_ key: ControlKey) async throws
+}
+
+extension MacOperating {
+    public func pageAddress() async -> String? { nil }
 }
 
 /// Shows what is happening and asks the user.
