@@ -9,6 +9,7 @@ struct ControlPanelView: View {
     @Environment(SystemSpeechOutput.self) private var speechOutput
     @Environment(ClapListener.self) private var clapListener
     @Environment(MusicAutoPlayer.self) private var autoPlayer
+    @Environment(ChatGPTAccount.self) private var chatGPT
     @Environment(NetflixProfilePicker.self) private var profilePicker
     @Environment(GlobalTalkShortcut.self) private var talkShortcut
     @Environment(FileFolder.self) private var fileFolder
@@ -22,6 +23,7 @@ struct ControlPanelView: View {
             VStack(spacing: 14) {
                 status
                 startupPanel
+                aiPanel
                 voicePanel
                 timersPanel
                 weatherPanel
@@ -238,6 +240,56 @@ struct ControlPanelView: View {
         }
         .font(Theme.body(12))
         .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var aiPanel: some View {
+        @Bindable var chatGPT = chatGPT
+        return HUDPanel(title: "AI ANSWERS") {
+            switch chatGPT.phase {
+            case .signedOut:
+                note("Questions are answered by Apple's model on this Mac. You can use your ChatGPT plan "
+                    + "instead: your questions and recent conversation are then sent to OpenAI.")
+                Button("CONTINUE WITH CHATGPT") { chatGPT.signIn() }
+                    .buttonStyle(HUDButtonStyle())
+            case .signingIn:
+                note("Finish signing in in your browser, then come back here.")
+                Button("CANCEL") { chatGPT.cancelSignIn() }
+                    .buttonStyle(HUDButtonStyle())
+            case .signedIn(let email):
+                note("Signed in to ChatGPT" + (email.isEmpty ? "." : " as \(email)."))
+                Toggle("Answer with ChatGPT", isOn: $chatGPT.answersWithChatGPT)
+                    .toggleStyle(.switch)
+                    .tint(Theme.electricBlue)
+                note(chatGPT.answersWithChatGPT
+                    ? "Using your ChatGPT plan. Questions and recent conversation go to OpenAI. Commands such as timers still work on this Mac."
+                    : "Off. Questions are answered on this Mac.")
+                if chatGPT.showsWelcome {
+                    note("You're using your ChatGPT plan. Answers in STARK LAB use it, and you can manage that in your ChatGPT settings.")
+                    Button("GOT IT") { chatGPT.dismissWelcome() }
+                        .buttonStyle(HUDButtonStyle(isSelected: true))
+                }
+                if chatGPT.models.isEmpty {
+                    Button("LOAD MODELS") { Task { await chatGPT.loadModels() } }
+                        .buttonStyle(HUDButtonStyle())
+                } else {
+                    Picker("Model", selection: $chatGPT.selectedModel) {
+                        ForEach(chatGPT.models) { model in
+                            Text(model.name).tag(model.id)
+                        }
+                    }
+                }
+                if let usage = URL(string: ChatGPTSignIn.usagePage) {
+                    Link("Manage usage", destination: usage)
+                        .font(Theme.body(11))
+                }
+                Button("SIGN OUT") { chatGPT.signOut() }
+                    .buttonStyle(HUDButtonStyle())
+            }
+            if let problem = chatGPT.problem { note(problem) }
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+        .task { if chatGPT.isSignedIn && chatGPT.models.isEmpty { await chatGPT.loadModels() } }
     }
 
     private var weatherPanel: some View {

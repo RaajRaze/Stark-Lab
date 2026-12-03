@@ -401,6 +401,29 @@ When testing the editor, don't trust background automation typing into the
 `TextEditor`: it scrambled the text, while typing through `NSTextView.insertText`
 in a harness kept the text and cursor correct.
 
+## Answering with ChatGPT
+
+Added 3 December 2026 at the user's request, reversing the earlier "no cloud AI" choice. It uses
+OpenAI's documented [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
+flow for locally run apps (pages read that day; a preview). Written from those pages; no code from
+Roamies or gg-framework, whose licences differ.
+
+- **Sign-in** (`Intelligence/ChatGPTSignIn`, app `ChatGPTAccount`): browser, PKCE, a callback
+  listener bound to 127.0.0.1 (`LoopbackCallback`). The first sign-in registers with
+  `dynamic_agent_client`; the issued client ID is kept and reused. The ID token's RS256 signature,
+  issuer, audience, expiry and nonce are checked, and the plan scope must be granted.
+- **Storage:** one Keychain item. Tokens are never logged. Refreshes are serialised because each
+  replaces the refresh token. A network failure keeps the sign-in; a refused token clears it.
+- **Answers** (`ChatGPTModel`): `POST api.openai.com/v1/responses`, `store: false`, `stream: true`,
+  success only on `response.completed`. No tools are offered, and replies are never read as
+  commands. `SelectingResponder` picks it or the on-device model on each question; only the chosen
+  one is warmed up. Errors are spoken plainly and there is no silent switch between them.
+- Only `auth.openai.com` and `api.openai.com`, HTTPS, ephemeral session, redirects refused.
+- **Controlling the Mac is not built.** If it is, it changes the rule that only the user's words
+  can trigger an action, so agree the limits first (proposed: a switch that is off by default,
+  confirmation before sending, deleting or overwriting, never passwords or payments, no shell
+  commands at first, Stop always works).
+
 ## Weather
 
 Added 3 December 2026, after the user asked why STARK couldn't give the weather and chose
@@ -518,6 +541,11 @@ Animation layers.
 
 ## Not yet verified
 
+- **ChatGPT answers (added 3 December 2026).** Unit tested with fake replies and a throwaway
+  signing key, and the callback listener was run with local requests. In the running app the user
+  reported that signing in (ChatGPT Go plan) and a first answer worked. Not reported: renewing the
+  token after an hour, staying signed in after a restart, SIGN OUT, switching back to the
+  on-device model, a usage limit, or being offline.
 - **Weather (added 3 December 2026).** Unit tested, and the parsing-to-reply path was run once
   against the live service with 15 city names. In the running app the user reported that asking
   about Canada and then answering "Toronto" worked. Not reported: tomorrow's forecast, "never

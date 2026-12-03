@@ -52,6 +52,7 @@ private struct ModulesPanel: View {
     @Environment(SystemSpeechInput.self) private var speechInput
     @Environment(SystemSpeechOutput.self) private var speechOutput
     @Environment(IntelligenceMonitor.self) private var intelligence
+    @Environment(ChatGPTAccount.self) private var chatGPT
     @Environment(ClapListener.self) private var clapListener
 
     private var inputStatus: String {
@@ -81,8 +82,11 @@ private struct ModulesPanel: View {
                       status: inputStatus)
             ModuleRow(name: "SPEECH OUTPUT", isOnline: speechOutput.isEnabled,
                       status: speechOutput.isEnabled ? "ONLINE" : "MUTED")
-            ModuleRow(name: "INTELLIGENCE", isOnline: intelligence.status == .ready,
-                      status: intelligence.status.label)
+            ModuleRow(name: "INTELLIGENCE",
+                      isOnline: chatGPT.answersWithChatGPT ? chatGPT.isSignedIn : intelligence.status == .ready,
+                      status: chatGPT.answersWithChatGPT
+                          ? (chatGPT.isSignedIn ? "CHATGPT" : "SIGN IN AGAIN")
+                          : intelligence.status.label)
             ModuleRow(name: "AUTOMATION", isOnline: true, status: "APPS AND SKILLS")
             ModuleRow(name: "CLAP TO RETURN", isOnline: clapListener.status == .listening,
                       status: clapStatus)

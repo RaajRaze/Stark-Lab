@@ -12,7 +12,8 @@ ask for a song that isn't in your library, it sends the song name or search word
 any artist you named, and your country to Apple's free song search
 (`itunes.apple.com`). When you ask about the weather, it sends the city you named, then
 that city's coordinates, to [Open-Meteo](https://open-meteo.com/), which also sees your
-internet address. Web searches, websites, maps and Shortcuts go online through
+internet address. If you sign in with ChatGPT and switch it on, your questions and recent
+conversation go to OpenAI (see **Answering with ChatGPT**). Web searches, websites, maps and Shortcuts go online through
 your browser or other apps.
 
 ## Download and install
@@ -333,6 +334,21 @@ quiet and it closes by itself, with no "I didn't hear anything".
   wake the Mac, and STARK says how late it is. A Mac that is switched off can't wake you.
 - The **TIMERS AND ALARMS** panel in the control window lists what is running, with a CANCEL
   button for each. macOS asks once to allow notifications.
+
+## Answering with ChatGPT (optional)
+
+Off unless you set it up. In the control window, under **AI ANSWERS**, press **CONTINUE WITH
+CHATGPT**, sign in in your browser and allow STARK LAB to use your plan. No API key is needed.
+
+- **Answer with ChatGPT** switches between ChatGPT and Apple's model on this Mac at any time.
+  Your commands (apps, timers, weather and the rest) work the same either way and aren't sent.
+- What is sent: the question, recent conversation, the date and time, and STARK's instructions.
+  No audio, no screen and no files. Voice is still recognised on your Mac.
+- Signing in shares your name, email and profile picture with STARK LAB. The sign-in is kept in
+  your Keychain. **SIGN OUT** removes it; you can also disconnect STARK LAB in ChatGPT's settings.
+- It uses your plan's allowance; **Manage usage** opens ChatGPT's usage settings. It needs the
+  internet. OpenAI calls this a preview, so it can change.
+- ChatGPT only answers. It can't operate the Mac.
 
 ## Weather
 

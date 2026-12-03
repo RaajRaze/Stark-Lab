@@ -69,7 +69,7 @@ GitHub Desktop and pushes again. GitHub Actions builds and publishes. The public
 3 Dec; their profile is "Raaj"); Music auto-play; global talk shortcut ⌃⌥Space and its badge; faster
 sentence-by-sentence replies ("works and feels faster"); opening a file from their folder
 (`~/Desktop/Books/Textbooks`); the menu-bar icon appears; weather (3 Dec: asked about Canada, answered
-"Toronto" to "Which city?").
+"Toronto" to "Which city?"); signing in with ChatGPT (Go plan) and a first answer.
 
 **Built, committed, never reported on** (they said "commit it" or moved on):
 - reply shown in the floating badge, and clicking it to read a long reply
@@ -110,7 +110,8 @@ listed in its README.
 - Files: only plain files inside the chosen folder; never programs or scripts; links never followed out.
 - Never offer shut down, restart, sign out or sleeping the whole computer. Nothing sends messages or deletes
   things; add confirmation before any task that would.
-- STARK's only network requests are Apple's song search and Open-Meteo weather (the user approved it
+- STARK's only network requests are Apple's song search, Open-Meteo weather and, if signed in and
+  switched on, ChatGPT (auth.openai.com and api.openai.com). (The user approved weather
   on 3 December; ask before adding another). The 3D page is offline with a strict CSP.
 - If you edit `ModelResponder.instructions`, re-test against the real model.
 

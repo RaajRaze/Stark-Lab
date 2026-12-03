@@ -4,11 +4,22 @@ import SwiftUI
 /// The transcript and message composer.
 struct ConversationPanel: View {
     @Environment(AssistantSession.self) private var session
+    @Environment(ChatGPTAccount.self) private var chatGPT
     @Environment(\.interfaceScale) private var scale
 
     var body: some View {
         HUDPanel(title: "CONVERSATION", trailing: "\(session.messages.count) MSG") {
             transcript
+            // OpenAI asks apps to say when the plan is being used, near where you type.
+            if chatGPT.answersWithChatGPT, let usage = URL(string: ChatGPTSignIn.usagePage) {
+                HStack {
+                    Text("Using ChatGPT plan")
+                    Spacer()
+                    Link("Manage usage", destination: usage)
+                }
+                .font(Theme.body(11 * scale))
+                .foregroundStyle(Theme.textSecondary)
+            }
             ComposerView()
         }
     }

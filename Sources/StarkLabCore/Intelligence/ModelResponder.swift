@@ -56,10 +56,32 @@ public enum LanguageModelError: LocalizedError, Equatable {
 public struct ModelResponder: AssistantResponder {
     private let model: any LanguageModel
     private let now: @Sendable () -> Date
+    private let guidance: @Sendable (Date) -> String
+    private let historyBudget: Int
 
-    public init(model: any LanguageModel, now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(
+        model: any LanguageModel, now: @escaping @Sendable () -> Date = { Date() },
+        instructions: @escaping @Sendable (Date) -> String = { ModelResponder.instructions(on: $0) },
+        historyBudget: Int = ConversationContext.defaultCharacterBudget
+    ) {
         self.model = model
         self.now = now
+        self.guidance = instructions
+        self.historyBudget = historyBudget
+    }
+
+    /// For ChatGPT, which needs none of the on-device model's careful wording.
+    public static func chatGPTInstructions(on date: Date) -> String {
+        """
+        You are STARK, a voice assistant on the user's Mac. Your replies are read aloud, so keep \
+        them short unless asked for detail, in plain text with no markdown, lists, links or emoji.
+        You cannot control the Mac, see the screen or search the web from this conversation, and \
+        you must never say you have done something. STARK's own commands do some things when the \
+        user says them directly: "open" and an app's name, "set a timer for 10 minutes", \
+        "weather in" and a city, "play" and a song. Suggest those words when they fit.
+        Today is \(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())). \
+        The time is \(date.formatted(.dateTime.hour().minute())).
+        """
     }
 
     /// The wording matters: this small model invents commands if the one real
@@ -109,17 +131,17 @@ public struct ModelResponder: AssistantResponder {
     }
 
     public func prepare() async {
-        await model.prepare(instructions: Self.instructions(on: now()))
+        await model.prepare(instructions: guidance(now()))
     }
 
     private func produce(
         for history: [ConversationMessage],
         into output: AsyncThrowingStream<ReplyProgress, Error>.Continuation
     ) async throws {
-        guard var context = ConversationContext(history: history) else {
+        guard var context = ConversationContext(history: history, characterBudget: historyBudget) else {
             throw LanguageModelError.emptyReply
         }
-        let instructions = Self.instructions(on: now())
+        let instructions = guidance(now())
 
         while true {
             try Task.checkCancellation()

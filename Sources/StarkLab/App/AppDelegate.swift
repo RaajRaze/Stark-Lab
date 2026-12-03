@@ -13,19 +13,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let timerStore = TimerStore()
     private let loginItem = LoginItem()
     private let stageStyle = StageStyle()
+    private let chatGPT = ChatGPTAccount()
     private var menuBarItem: MenuBarItem?
     private var timerAlerts: TimerAlerts?
     private let talkShortcut = GlobalTalkShortcut()
     private lazy var speechOutput = SystemSpeechOutput(signal: voiceSignal)
     private lazy var speechInput = SystemSpeechInput(signal: voiceSignal)
     private lazy var session = AssistantSession(
-        // Commands are matched first; anything else goes to the on-device model.
+        // Commands are matched first; anything else goes to the on-device model, or to ChatGPT
+        // when the user has signed in and chosen it.
         responder: CommandResponder(
             opener: WorkspaceApplicationOpener(),
             performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder, timerStore: timerStore)),
             installed: { ApplicationScanner.standard.scan() },
             routines: { [routineStore] in await routineStore.routines },
-            fallback: ModelResponder(model: AppleLanguageModel())),
+            fallback: SelectingResponder(
+                first: ModelResponder(model: AppleLanguageModel()),
+                second: ModelResponder(
+                    model: ChatGPTModel(connection: chatGPT),
+                    instructions: { ModelResponder.chatGPTInstructions(on: $0) },
+                    historyBudget: 24_000),
+                usesSecond: { [chatGPT] in await chatGPT.answersWithChatGPT })),
         voice: speechOutput, input: speechInput)
     private lazy var listeningIndicator = ListeningIndicator(session: session, signal: voiceSignal)
     private let intelligence = IntelligenceMonitor()
@@ -49,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(voiceSignal)
                 .environment(clapListener)
                 .environment(stageStyle)
+                .environment(chatGPT)
                 .environment(displays.stageActivity),
             control: ControlPanelView()
                 .environment(session)
@@ -66,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 .environment(talkShortcut)
                 .environment(loginItem)
                 .environment(stageStyle)
+                .environment(chatGPT)
                 .environment(displays.controlActivity),
             showWindows: !quietStart)
         monitor.start()
