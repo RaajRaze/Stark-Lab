@@ -44,6 +44,41 @@ struct StageHeader: View {
     }
 }
 
+/// The bottom row: the credit in the bottom-left corner and, when there is room, the shortcuts centred.
+struct StageFooterRow: View {
+    let showsShortcuts: Bool
+    @Environment(\.interfaceScale) private var scale
+
+    var body: some View {
+        HStack(spacing: 16 * scale) {
+            CreditLine()
+            if showsShortcuts {
+                StageFooter()
+                    .frame(maxWidth: .infinity)
+                // An invisible twin on the right keeps the shortcuts in the true centre.
+                CreditLine()
+                    .hidden()
+                    .accessibilityHidden(true)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+/// Fixed text, so it costs nothing once laid out.
+struct CreditLine: View {
+    @Environment(\.interfaceScale) private var scale
+
+    var body: some View {
+        Text("Made by Raaj Penwala")
+            .font(Theme.body(13 * scale))
+            .foregroundStyle(Theme.textPrimary.opacity(0.85))
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
 struct StageFooter: View {
     @Environment(\.interfaceScale) private var scale
 

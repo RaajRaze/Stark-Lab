@@ -10,9 +10,7 @@ struct StageView: View {
                 StageHeader()
                 content(layout)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if layout.mode != .stacked {
-                    StageFooter()
-                }
+                StageFooterRow(showsShortcuts: layout.mode != .stacked)
             }
             .padding(.horizontal, layout.margin)
             .padding(.bottom, layout.margin * 0.6)
