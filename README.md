@@ -139,7 +139,8 @@ half a second. It doesn't start recording your speech.
 
 ## Questions and answers
 
-Anything that isn't an `open` command is answered by Apple's model, built into macOS.
+Anything that isn't a command is answered by Apple's model, built into macOS (with ChatGPT
+switched on, [some questions go there instead](#who-answers)).
 It needs macOS 26 or later with **Apple Intelligence** turned on. The Modules panel
 shows whether it's available.
 
@@ -348,8 +349,9 @@ quiet and it closes by itself, with no "I didn't hear anything".
 Off unless you set it up. In the control window, under **AI ANSWERS**, press **CONTINUE WITH
 CHATGPT**, sign in in your browser and allow STARK LAB to use your plan. No API key is needed.
 
-- **Answer with ChatGPT** switches between ChatGPT and Apple's model on this Mac at any time.
-  Your commands (apps, timers, weather and the rest) work the same either way and aren't sent.
+- **Answer with ChatGPT** is the master switch. Off, every question goes to Apple's model on
+  this Mac. On, STARK picks one for each question (below). Your commands (apps, timers, weather
+  and the rest) work the same either way.
 - What is sent: the question, recent conversation, the date and time, and STARK's instructions.
   No audio, no screen and no files. Voice is still recognised on your Mac.
 - Signing in shares your name, email and profile picture with STARK LAB. The sign-in is kept in
@@ -357,6 +359,31 @@ CHATGPT**, sign in in your browser and allow STARK LAB to use your plan. No API 
 - It uses your plan's allowance; **Manage usage** opens ChatGPT's usage settings. It needs the
   internet. OpenAI calls this a preview, so it can change.
 - ChatGPT only answers, unless you also turn on **Let STARK control my Mac** (below).
+
+### Who answers
+
+With **Answer with ChatGPT** on, fixed word rules pick for each question. No AI makes the choice.
+The first match wins:
+
+1. You name one: "ask ChatGPT …" or "use Apple …".
+2. Private things (your health, money, messages, passwords) stay with Apple.
+3. Current news and prices: STARK says it can't check them rather than guessing.
+4. Asking to operate the Mac or look at the screen goes to ChatGPT if control is on. If it's off,
+   Apple's model says it can't.
+5. A short follow-up ("why?", "tell me more") goes to whoever answered last.
+6. A follow-up in a conversation too long for Apple's model goes to ChatGPT.
+7. Writing, summarising, code, planning, comparing or several steps go to ChatGPT.
+8. Everything else goes to Apple.
+
+Each answer is tagged **APPLE** or **CHATGPT** in the conversation. If one is unavailable the other
+answers and says so, except for private questions, Mac tasks, and when you named one.
+
+- STARK won't send ChatGPT a message that it recognises as holding a password, key or card number,
+  even if you name ChatGPT. Other private things go only if you name it. Earlier exchanges it
+  recognises as private are left out of what ChatGPT is shown. It recognises these by their words,
+  so don't rely on it for secrets. With Mac control on, whatever is on screen can still be sent.
+- These are word rules, so they will sometimes misjudge: a private question phrased unusually can
+  reach ChatGPT, and a Mac request phrased unusually can go to Apple. Name the one you want.
 
 ### Letting it control your Mac (off by default)
 
@@ -371,6 +398,9 @@ each step.
   saving, before most uses of Return, and before pressing anything without a clear name.
 - It won't read or use terminals, code editors, Shortcuts, System Settings, password managers,
   other AI assistants or STARK itself, and never types passwords or payment details.
+- **Typing:** it normally inserts text without pressing keys. Some web pages ignore that, so in a
+  one-line box only, it then fills the box directly or types the keys, with line breaks removed.
+  After two tries that don't show, it stops and tells you.
 - **Apps it can't read** (some games and drawing apps): it can take a picture of that one window
   and click a spot in it, moving your mouse and putting it back. It rings the spot and asks first,
   unless macOS reports a clearly named, harmless button there. It can't type in such apps. Needs

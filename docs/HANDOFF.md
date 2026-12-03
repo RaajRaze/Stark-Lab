@@ -106,6 +106,11 @@ listed in its README.
 
 - Only the user's newest message can trigger an action. Model replies are never parsed. Agreed exception: with
   "Let STARK control my Mac" on (default off), ChatGPT asks for steps that `ControlRules` check (see ARCHITECTURE).
+- With ChatGPT on, `RoutingRules` (fixed words) pick the answerer; it never starts an action. Messages
+  it recognises (by words) as holding a password, key or card number are not sent to ChatGPT; screen content in
+  a control task is not filtered. Added 3 December; basic routes confirmed by the user in the app.
+- Typing in a control task may fall back to setting a one-line box's value, then to key presses checked against
+  the focused field. The user agreed this relaxation on 3 December. Setting the value worked on Wikipedia in Safari; key presses never run.
 - Commands use fixed rules, not the model. A sentence must *begin* with a command.
 - AppleScript and PowerShell are fixed text; user words never go into a script or shell.
 - Replies claim success only after it is confirmed (read back where possible).

@@ -58,16 +58,20 @@ public struct ModelResponder: AssistantResponder {
     private let now: @Sendable () -> Date
     private let guidance: @Sendable (Date) -> String
     private let historyBudget: Int
+    private let throwsWhenUnavailable: Bool
 
+    /// With `throwsWhenUnavailable`, an unavailable model is the caller's to deal with.
     public init(
         model: any LanguageModel, now: @escaping @Sendable () -> Date = { Date() },
         instructions: @escaping @Sendable (Date) -> String = { ModelResponder.instructions(on: $0) },
-        historyBudget: Int = ConversationContext.defaultCharacterBudget
+        historyBudget: Int = ConversationContext.defaultCharacterBudget,
+        throwsWhenUnavailable: Bool = false
     ) {
         self.model = model
         self.now = now
         self.guidance = instructions
         self.historyBudget = historyBudget
+        self.throwsWhenUnavailable = throwsWhenUnavailable
     }
 
     /// For ChatGPT, which needs none of the on-device model's careful wording.
@@ -173,7 +177,7 @@ public struct ModelResponder: AssistantResponder {
                 let text = (held?.isEmpty == false && passedOn) ? held! : "Sorry, I can't help with that one."
                 output.yield(ReplyProgress(text: text, isComplete: true))
                 return
-            } catch LanguageModelError.unavailable(let reason) {
+            } catch LanguageModelError.unavailable(let reason) where !throwsWhenUnavailable {
                 output.yield(ReplyProgress(
                     text: "I can't answer questions right now. \(reason) I can still open your apps.",
                     isComplete: true))

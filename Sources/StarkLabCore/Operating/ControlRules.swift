@@ -149,15 +149,18 @@ enum ControlRules {
         "ok", "yes", "continue", "move to",
     ]
 
-    private static let secretWords = [
+    static let secretWords = [
         "password", "passcode", "passphrase", "pin", "otp", "one-time", "verification code", "security code",
         "cvv", "cvc", "card number", "credit card", "debit card", "expiry", "expiration", "iban",
         "account number", "routing number", "sort code", "aadhaar", "social security", "api key", "token",
         "secret",
     ]
 
+    /// A long run of digits, spaced or not, could be a card number.
+    static let cardNumber = #"(?<!\d)(\d[ -]?){13,19}(?!\d)"#
+
     /// Whole words only, so "Combine" doesn't count as "bin".
-    private static func mentions(_ text: String, _ words: [String]) -> Bool {
+    static func mentions(_ text: String, _ words: [String]) -> Bool {
         let plain = text.lowercased().replacingOccurrences(of: "’", with: "'")
         return words.contains { word in
             plain.range(of: "(?<![a-z])\(NSRegularExpression.escapedPattern(for: word))(?![a-z])",
@@ -200,8 +203,7 @@ enum ControlRules {
         if element.isSecure || mentions(element.label, secretWords) {
             return .refuse("I don't type passwords, codes or payment details.")
         }
-        // A long run of digits, spaced or not, could be a card number.
-        if text.range(of: #"(?<!\d)(\d[ -]?){13,19}(?!\d)"#, options: .regularExpression) != nil {
+        if text.range(of: cardNumber, options: .regularExpression) != nil {
             return .refuse("That looks like a card or account number, which I don't type.")
         }
         guard element.canType else { return .refuse("Text can't be typed there.") }
@@ -243,5 +245,37 @@ enum ControlRules {
             return .ask("Open the website \(address)?")
         }
         return .allow
+    }
+}
+
+/// For fields that ignore inserted text, as some web pages' do: when another way may be
+/// tried, and what it may put in.
+public enum TypingRules {
+    /// Only a one-line field that is exactly as it was. A bigger box may hold a message that
+    /// keys could send, and a field that changed may already have the text.
+    public static func mayTryAnotherWay(role: String, before: String, after: String) -> Bool {
+        ["text field", "combo box"].contains(role) && before == after
+    }
+
+    /// With no line breaks, tabs or other control characters, nothing can send or move on.
+    public static func oneLine(_ text: String) -> String {
+        let breaks = CharacterSet.controlCharacters.union(.newlines)
+        return String(String.UnicodeScalarView(text.unicodeScalars.map { breaks.contains($0) ? " " : $0 }))
+    }
+
+    /// The text in the small pieces a key event can carry, never splitting a character.
+    public static func keyPieces(_ text: String, limit: Int = 20) -> [[UInt16]] {
+        var pieces: [[UInt16]] = []
+        var piece: [UInt16] = []
+        for scalar in oneLine(text).unicodeScalars {
+            let units = Array(String(scalar).utf16)
+            if piece.count + units.count > limit {
+                pieces.append(piece)
+                piece = []
+            }
+            piece += units
+        }
+        if !piece.isEmpty { pieces.append(piece) }
+        return pieces
     }
 }

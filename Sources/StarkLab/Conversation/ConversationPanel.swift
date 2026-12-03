@@ -67,7 +67,7 @@ private struct MessageRow: View {
 
     var body: some View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 5 * scale) {
-            Text("\(author)  \(message.timestamp, format: .dateTime.hour().minute())")
+            Text("\(author)  \(message.timestamp, format: .dateTime.hour().minute())\(tag)")
                 .font(Theme.readout(9.5 * scale, weight: .medium))
                 .tracking(1.2 * scale)
                 .foregroundStyle(accent)
@@ -89,6 +89,15 @@ private struct MessageRow: View {
     }
 
     private var isUser: Bool { message.role == .user }
+
+    /// Which model answered, when there was a choice.
+    private var tag: String {
+        switch message.answeredBy {
+        case .apple: "  ·  APPLE"
+        case .chatGPT: "  ·  CHATGPT"
+        case nil: ""
+        }
+    }
 
     private var author: String {
         switch message.role {

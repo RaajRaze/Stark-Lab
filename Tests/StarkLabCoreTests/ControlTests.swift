@@ -199,9 +199,12 @@ private actor FakeMac: MacOperating {
     func open(_ application: InstalledApplication) async throws { done.append("open \(application.name)") }
     func openWebsite(_ url: URL) async throws { done.append("site \(url.host() ?? "")") }
     func click(_ element: ScreenElement) async throws { done.append("click \(element.label)") }
+    /// Whether each attempt at typing shows, in order; true once they run out.
+    var typingShows: [Bool] = []
+    func setTypingShows(_ shows: [Bool]) { typingShows = shows }
     func type(_ text: String, into element: ScreenElement) async throws -> Bool {
         done.append("type \(text)")
-        return true
+        return typingShows.isEmpty ? true : typingShows.removeFirst()
     }
     func press(_ key: ControlKey) async throws { done.append("press \(key.rawValue)") }
 }
@@ -376,5 +379,45 @@ private struct CountingOpener: ApplicationOpening {
     @Test func whatCommandsCanDoStaysWithThem() async throws {
         #expect(try await reply("open TextEdit", canAct: true) == "Opened TextEdit.")
         #expect(try await reply("open Nothingness", canAct: true).contains("couldn't find an app"))
+    }
+}
+
+@Suite struct TypingTests {
+    private let attempt = call("type_text", ["element": 2, "text": "hello"])
+
+    @Test func twoFailedTriesEndTheTask() async throws {
+        let script = Script([call("look"), attempt, call("look"), attempt, attempt, words("done")])
+        let mac = FakeMac()
+        await mac.setTypingShows([false, false, false])
+        let reply = try await run(script, mac, Asker(false))
+        #expect(await mac.done == ["type hello", "type hello"])
+        #expect(reply.text == ControlResponder.couldNotType && reply.isComplete)
+    }
+
+    @Test func aSuccessInBetweenStartsTheCountAgain() async throws {
+        let script = Script([call("look"), attempt, attempt, attempt, words("done")])
+        let mac = FakeMac()
+        await mac.setTypingShows([false, true, false])
+        let reply = try await run(script, mac, Asker(false))
+        #expect(await mac.done.count == 3)
+        #expect(reply.text == "done")
+    }
+
+    @Test func onlyAnUntouchedOneLineFieldGetsAnotherWay() {
+        #expect(TypingRules.mayTryAnotherWay(role: "text field", before: "", after: ""))
+        #expect(TypingRules.mayTryAnotherWay(role: "combo box", before: "cats", after: "cats"))
+        #expect(!TypingRules.mayTryAnotherWay(role: "text field", before: "", after: "hel"))
+        for role in ["text area", "password field", "button"] {
+            #expect(!TypingRules.mayTryAnotherWay(role: role, before: "", after: ""), "\(role)")
+        }
+    }
+
+    @Test func nothingPutInAnotherWayCanSendOrMoveOn() {
+        #expect(TypingRules.oneLine("black\nholes\tnow\r\u{2028}\u{1b}") == "black holes now   ")
+        let long = String(repeating: "a", count: 19) + "😀 and more"
+        let pieces = TypingRules.keyPieces(long)
+        #expect(pieces.allSatisfy { $0.count <= 20 })
+        #expect(pieces.map { String(decoding: $0, as: UTF16.self) }.joined() == long)
+        #expect(TypingRules.keyPieces("").isEmpty)
     }
 }

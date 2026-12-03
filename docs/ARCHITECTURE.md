@@ -60,7 +60,9 @@ StarkLab (app: SwiftUI + AppKit)  ──depends on──▶  StarkLabCore (logic
 ```
 microphone or keyboard → AssistantSession → CommandResponder
                                               ├─ open command → installed apps → NSWorkspace
-                                              └─ otherwise → ModelResponder → Apple model
+                                              └─ otherwise → RoutingResponder
+                                                               ├─ Apple model (ModelResponder)
+                                                               └─ ChatGPT (ModelResponder or ControlResponder)
                                             reply → SystemSpeechOutput
 ```
 
@@ -425,9 +427,31 @@ Roamies or gg-framework, whose licences differ.
   replaces the refresh token. A network failure keeps the sign-in; a refused token clears it.
 - **Answers** (`ChatGPTModel`): `POST api.openai.com/v1/responses`, `store: false`, `stream: true`,
   success only on `response.completed`. No tools are offered, and replies are never read as
-  commands. `SelectingResponder` picks it or the on-device model on each question; only the chosen
-  one is warmed up. Errors are spoken plainly and there is no silent switch between them.
+  commands. `RoutingResponder` picks it or the on-device model on each question (below). Errors are
+  spoken plainly and there is no silent switch between them.
 - Only `auth.openai.com` and `api.openai.com`, HTTPS, ephemeral session, redirects refused.
+
+## Who answers
+
+`Intelligence/AnswerRouting`: `RoutingRules` (word patterns, no model) and `RoutingResponder`.
+It runs only after commands, and only chooses an answerer. Order: switch off → Apple; named
+answerer; private → Apple; live news or prices → fixed refusal; operate the Mac → ChatGPT if
+control is on, else Apple (which declines); short follow-up → last answerer; follow-up too long for Apple
+→ ChatGPT; writing, code, planning, comparing, steps → ChatGPT; else Apple.
+
+- "Operate the Mac" includes any command-shaped sentence that reaches the router, since
+  `CommandResponder` only passes one on when commands can't do all of it.
+- Anything sent to ChatGPT goes through `withoutPrivate`, which drops private exchanges and
+  follow-ups to them. A message recognised as holding a password, key or card number is not sent
+  even when ChatGPT is named; other private topics are. It all judges by words and is no
+  guarantee, and what `ControlResponder` reads from the screen isn't filtered.
+- Both responders are built with `throwsWhenUnavailable`, so the router can fall back. It does so
+  only when nothing has been said, and says which answered. No fallback for private questions,
+  named answerers or Mac tasks. ChatGPT is only ever the user's own plan, and only with the switch on.
+- The answerer is stored on the message (`answeredBy`) for the follow-up rule and the tag.
+- Logged under category `routing`: rule and answerer names only.
+- The Mac-control rule replaced "everything goes to ControlResponder when control is on": a Mac
+  request phrased in a way `operatesMac` doesn't know now goes to Apple, which declines.
 
 ## Controlling the Mac
 
@@ -468,7 +492,15 @@ content can try to mislead the model (prompt injection). That risk is reduced, n
   never screen contents, typed text or the request.
 - 25 steps and 120 s of working time at most. Stop (⌘., ⌃⌥Space, the menu) cancels.
 - `MacScreen` acts through Accessibility: `AXPress`, focus, and inserting text into the
-  selection. No synthetic typing and no shell commands (stage 3).
+  selection. No shell commands (stage 3).
+- **Typing in web fields (3 December 2026, agreed by the user).** Searching Wikipedia in Safari
+  failed: about six tries over 24 steps. Cause, as the log later showed: Safari accepts the
+  inserted selection and doesn't show it. Now, if the text doesn't show and the one-line field (text field or combo box) is
+  unchanged: an empty one has its value set; failing that, the text is sent as key events to the
+  app, rechecking before each piece that the cursor is in that same field and it isn't secure.
+  Line breaks and control characters become spaces. Text areas never get either. `TypingRules`
+  holds the tested part. Two unconfirmed tries in a row now end the task. The log says which
+  way worked.
 - **Part B, pictures (3 December 2026; the user chose "see and click").** `screenshot` captures
   only the front app's focused window with ScreenCaptureKit (needs Screen Recording), after the
   closed-app check, at most 1400 px wide, as JPEG; only the newest is resent. `click_at` moves the
@@ -596,15 +628,17 @@ Animation layers.
 
 ## Not yet verified
 
-- **Talk badge going missing (reported 3 December 2026, cause unknown).** Twice the shortcut
-  listened but no badge appeared; restarting STARK fixed it. Changes made on suspicion: the panel
-  is recreated each time instead of reused, it can join other apps' full-screen spaces, and it is
-  hidden only while a STARK window is key on the current Space (not merely because the app is
-  active). The log (`category == "badge"`) records where it went. After the
-  rebuild the user reported it showing over Safari once; whether it stays that way is unknown.
-- **Screenshots and spot clicks (added 3 December 2026).** Unit tested with a pretend Mac. Never
-  run for real: the capture, the permission prompt, whether the model accepts pictures on the
-  plan route, where the ring and the click land (including on a second display).
+- **Answer routing (added 3 December 2026).** Unit tested with stand-in models. In the running app
+  the user reported that these behaved as expected: an everyday question and its follow-up
+  (Apple), writing a poem and naming ChatGPT (ChatGPT), a password question (Apple) and the news
+  refusal. Not reported: fallback when offline or over a limit, a long conversation, Mac requests
+  with control off, Apple's quality over time, or how often real speech is misjudged.
+- **Typing in web fields (added 3 December 2026).** The rules and the two-try stop are unit
+  tested. "Open Wikipedia and search for black holes" in Safari then worked (user's report). The
+  log showed the insert accepted but not shown, then setting the contents worked; about 22 s.
+  Never run: the key-press fallback. On sites whose scripts track the box, a set value may show
+  while the site ignores it, giving a false "Typed". Some earlier failed tries returned at once,
+  so no text was sent; that didn't recur and is unexplained (the log now says why if it does).
 - **Netflix play command (added 3 December 2026).** The user reported that "open Netflix and play
   The Middle" played in under 7 s in Safari. Not reported: other titles, a title not on Netflix,
   Chrome or another browser, the "who's watching" screen, or a film with no pop-up.

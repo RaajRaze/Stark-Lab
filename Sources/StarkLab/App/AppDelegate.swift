@@ -28,19 +28,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             performer: ActionPerformer(system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder, timerStore: timerStore)),
             installed: { ApplicationScanner.standard.scan() },
             routines: { [routineStore] in await routineStore.routines },
-            fallback: SelectingResponder(
-                first: ModelResponder(model: AppleLanguageModel()),
-                second: SelectingResponder(
+            // Fixed rules pick the on-device model or ChatGPT for each question.
+            fallback: RoutingResponder(
+                apple: ModelResponder(model: AppleLanguageModel(), throwsWhenUnavailable: true),
+                chatGPT: SelectingResponder(
                     first: ModelResponder(
                         model: ChatGPTModel(connection: chatGPT),
                         instructions: { ModelResponder.chatGPTInstructions(on: $0) },
-                        historyBudget: 24_000),
+                        historyBudget: 24_000, throwsWhenUnavailable: true),
                     // Only with the control switch on is the model offered any way to act.
                     second: ControlResponder(
                         connection: chatGPT, mac: MacScreen(opener: WorkspaceApplicationOpener()),
-                        prompts: controlPrompter, installed: { ApplicationScanner.standard.scan() }),
+                        prompts: controlPrompter, installed: { ApplicationScanner.standard.scan() },
+                        throwsWhenUnavailable: true),
                     usesSecond: { [chatGPT] in await chatGPT.controlsMac }),
-                usesSecond: { [chatGPT] in await chatGPT.answersWithChatGPT }),
+                answersWithChatGPT: { [chatGPT] in await chatGPT.answersWithChatGPT },
+                controlsMac: { [chatGPT] in await chatGPT.controlsMac }),
             fallbackCanAct: { [chatGPT] in await chatGPT.canControlMac }),
         voice: speechOutput, input: speechInput)
     private lazy var listeningIndicator = ListeningIndicator(session: session, signal: voiceSignal, control: controlPrompter)

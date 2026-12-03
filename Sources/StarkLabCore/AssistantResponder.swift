@@ -25,11 +25,14 @@ public struct ReplyProgress: Equatable, Sendable {
     /// True if the reply invites an answer, such as a real answer to a question or a question
     /// back. After a spoken exchange, STARK then listens briefly for a follow-up.
     public var expectsFollowUp: Bool
+    /// Which model is replying, when there was a choice. Shown, never spoken.
+    public var answeredBy: Answerer?
 
-    public init(text: String, isComplete: Bool, expectsFollowUp: Bool = false) {
+    public init(text: String, isComplete: Bool, expectsFollowUp: Bool = false, answeredBy: Answerer? = nil) {
         self.text = text
         self.isComplete = isComplete
         self.expectsFollowUp = expectsFollowUp
+        self.answeredBy = answeredBy
     }
 }
 

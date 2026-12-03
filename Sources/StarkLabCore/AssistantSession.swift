@@ -199,7 +199,7 @@ public final class AssistantSession {
                 lastText = progress.text
                 completed = progress.isComplete
                 if progress.isComplete { replyInvitesFollowUp = progress.expectsFollowUp }
-                if !progress.text.isEmpty || progress.isComplete { show(progress.text, id: &messageID) }
+                if !progress.text.isEmpty || progress.isComplete { show(progress.text, by: progress.answeredBy, id: &messageID) }
 
                 // A reply that arrives whole is spoken whole, as one piece.
                 let pieces = progress.isComplete && !queuedAny
@@ -237,13 +237,14 @@ public final class AssistantSession {
     }
 
     /// Adds the reply to the conversation, or updates it as more arrives.
-    private func show(_ text: String, id: inout UUID?) {
+    private func show(_ text: String, by answerer: Answerer?, id: inout UUID?) {
         if let current = id, let index = messages.firstIndex(where: { $0.id == current }) {
             let old = messages[index]
             messages[index] = ConversationMessage(
-                role: old.role, text: text, id: old.id, timestamp: old.timestamp)
+                role: old.role, text: text, id: old.id, timestamp: old.timestamp,
+                answeredBy: answerer ?? old.answeredBy)
         } else {
-            let message = ConversationMessage(role: .assistant, text: text)
+            let message = ConversationMessage(role: .assistant, text: text, answeredBy: answerer)
             id = message.id
             messages.append(message)
         }

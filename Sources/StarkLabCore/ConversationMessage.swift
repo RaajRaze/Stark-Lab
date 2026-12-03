@@ -1,5 +1,11 @@
 import Foundation
 
+/// Who answered a question that went to a model.
+public enum Answerer: String, Sendable, Equatable {
+    case apple
+    case chatGPT
+}
+
 public struct ConversationMessage: Identifiable, Equatable, Sendable {
     public enum Role: Sendable, Equatable {
         case user
@@ -12,11 +18,16 @@ public struct ConversationMessage: Identifiable, Equatable, Sendable {
     public let role: Role
     public let text: String
     public let timestamp: Date
+    /// Set on a model's reply when there was a choice of model.
+    public let answeredBy: Answerer?
 
-    public init(role: Role, text: String, id: UUID = UUID(), timestamp: Date = Date()) {
+    public init(
+        role: Role, text: String, id: UUID = UUID(), timestamp: Date = Date(), answeredBy: Answerer? = nil
+    ) {
         self.id = id
         self.role = role
         self.text = text
         self.timestamp = timestamp
+        self.answeredBy = answeredBy
     }
 }

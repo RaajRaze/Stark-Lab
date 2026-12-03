@@ -236,10 +236,21 @@ actor MacScreen: MacOperating {
 
     /// The element from the last look, provided it is still what the rules were asked about.
     private func current(_ element: ScreenElement) throws -> AXUIElement {
-        guard let node = found[element.id], NSWorkspace.shared.frontmostApplication?.processIdentifier == lookedAt,
-              let now = Self.describe(node, number: element.id, inDialog: element.inDialog),
-              now.label == element.label, now.role == element.role,
-              now.selectedLength == element.selectedLength else { throw Problem.changed }
+        // Why an element was rejected is logged by the name of what differed, never its value.
+        func changed(_ what: String) -> Problem {
+            Self.log.notice("Element rejected: \(what, privacy: .public)")
+            return .changed
+        }
+        guard let node = found[element.id] else { throw changed("not found") }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == lookedAt else {
+            throw changed("another app")
+        }
+        guard let now = Self.describe(node, number: element.id, inDialog: element.inDialog) else {
+            throw changed("gone")
+        }
+        guard now.label == element.label else { throw changed("label differs") }
+        guard now.role == element.role else { throw changed("role differs") }
+        guard now.selectedLength == element.selectedLength else { throw changed("selection differs") }
         return node
     }
 
@@ -259,11 +270,69 @@ actor MacScreen: MacOperating {
     func type(_ text: String, into element: ScreenElement) async throws -> Bool {
         let node = try current(element)
         AXUIElementSetAttributeValue(node, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        let before = Self.string(node, kAXValueAttribute)
         // Inserted at the cursor, not typed as keys, so nothing in it can act as a shortcut or send.
-        guard AXUIElementSetAttributeValue(node, kAXSelectedTextAttribute as CFString, text as CFString) == .success
-        else { throw Problem.refused("the text") }
+        let inserted = AXUIElementSetAttributeValue(node, kAXSelectedTextAttribute as CFString, text as CFString)
+            == .success
+        Self.log.notice("""
+            Typing in a \(element.role, privacy: .public), empty: \(before.isEmpty, privacy: .public), \
+            insert accepted: \(inserted, privacy: .public)
+            """)
         try await Task.sleep(for: .milliseconds(300))
-        return Self.string(node, kAXValueAttribute).contains(text)
+        if Self.string(node, kAXValueAttribute).contains(text) { return typed(by: "inserting") }
+
+        // Some web pages' fields ignore that.
+        let line = TypingRules.oneLine(text)
+        func untouched() -> Bool {
+            TypingRules.mayTryAnotherWay(
+                role: element.role, before: before, after: Self.string(node, kAXValueAttribute))
+        }
+        // Setting the whole contents is only safe where there is nothing to overwrite.
+        if untouched(), before.isEmpty {
+            try Task.checkCancellation()
+            Self.log.notice("Typing: setting the contents")
+            AXUIElementSetAttributeValue(node, kAXValueAttribute as CFString, line as CFString)
+            try await Task.sleep(for: .milliseconds(300))
+            if Self.string(node, kAXValueAttribute).contains(line) { return typed(by: "setting the contents") }
+        }
+        if untouched() {
+            try await pressKeys(for: line, in: node)
+            if Self.string(node, kAXValueAttribute).contains(line) { return typed(by: "key presses") }
+        }
+        Self.log.notice("Typing: no way showed the text")
+        guard inserted else { throw Problem.refused("the text") }
+        return false
+    }
+
+    private func typed(by method: String) -> Bool {
+        Self.log.notice("Typing: worked by \(method, privacy: .public)")
+        return true
+    }
+
+    /// Types as key presses, checking before each piece that the cursor is still in that very
+    /// field, so the keys can't act as shortcuts or land anywhere else.
+    private func pressKeys(for line: String, in node: AXUIElement) async throws {
+        // A private source, so keys the user is holding aren't mixed in.
+        let source = CGEventSource(stateID: .privateState)
+        let pieces = TypingRules.keyPieces(line)
+        Self.log.notice("Typing: key presses, \(pieces.count, privacy: .public) pieces")
+        for piece in pieces {
+            try Task.checkCancellation()
+            guard let (app, application) = try? frontApplication(), app.processIdentifier == lookedAt,
+                  let focused = Self.element(application, kAXFocusedUIElementAttribute), CFEqual(focused, node),
+                  Self.string(focused, kAXSubroleAttribute) != "AXSecureTextField" else {
+                Self.log.notice("Typing: keys stopped, the cursor isn't in that field")
+                return
+            }
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+                event?.flags = []
+                if down { event?.keyboardSetUnicodeString(stringLength: piece.count, unicodeString: piece) }
+                event?.postToPid(app.processIdentifier)
+            }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try await Task.sleep(for: .milliseconds(300))
     }
 
     func press(_ key: ControlKey) async throws {

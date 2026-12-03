@@ -57,6 +57,10 @@ extension ControlPrompting {
 /// `ControlRules` before anything happens, and a refused confirmation ends the task.
 public struct ControlResponder: AssistantResponder {
     public static let maximumSteps = 25
+    /// Tries at typing that can't be confirmed, one after another, before STARK gives up.
+    public static let maximumFailedTyping = 2
+    static let couldNotType =
+        "I couldn't confirm the text went in after two tries, so I stopped. Check what's on screen."
     public static let maximumWorkingTime: Duration = .seconds(120)
     /// Timings and counts only: never what was on screen, what was typed or what was asked.
     private static let log = Logger(subsystem: "com.starklab.assistant", category: "control")
@@ -67,17 +71,22 @@ public struct ControlResponder: AssistantResponder {
     private let prompts: any ControlPrompting
     private let installed: @Sendable () -> [InstalledApplication]
     private let now: @Sendable () -> Date
+    private let throwsWhenUnavailable: Bool
 
+    /// With `throwsWhenUnavailable`, ChatGPT being unavailable before anything has been said
+    /// or done is the caller's to deal with.
     public init(
         connection: any ChatGPTConnection, mac: any MacOperating, prompts: any ControlPrompting,
         installed: @escaping @Sendable () -> [InstalledApplication],
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        throwsWhenUnavailable: Bool = false
     ) {
         self.connection = connection
         self.mac = mac
         self.prompts = prompts
         self.installed = installed
         self.now = now
+        self.throwsWhenUnavailable = throwsWhenUnavailable
     }
 
     static func instructions(on date: Date) -> String {
@@ -191,6 +200,7 @@ public struct ControlResponder: AssistantResponder {
         var said = ""
         var steps = 0
         var acted = false
+        var failedTyping = 0
         var working: Duration = .zero
         var seen: ScreenSnapshot?
         let clock = ContinuousClock()
@@ -210,6 +220,9 @@ public struct ControlResponder: AssistantResponder {
             do {
                 items = try await ask(input, said: &said, output: output)
             } catch LanguageModelError.unavailable(let reason) {
+                if throwsWhenUnavailable && steps == 0 && said.isEmpty {
+                    throw LanguageModelError.unavailable(reason)
+                }
                 finish("I can't do that right now. \(reason)")
                 return
             }
@@ -243,7 +256,8 @@ public struct ControlResponder: AssistantResponder {
                 }
                 let begun = clock.now
                 let outcome = try await perform(
-                    call, request: context.prompt, seen: &seen, pictured: &pictured, acted: &acted)
+                    call, request: context.prompt, seen: &seen, pictured: &pictured, acted: &acted,
+                    failedTyping: &failedTyping)
                 working += clock.now - begun
                 let known = Self.tools.first.flatMap { $0["tools"] as? [[String: Any]] }?
                     .contains { $0["name"] as? String == call.name } ?? false
@@ -251,6 +265,9 @@ public struct ControlResponder: AssistantResponder {
                     Step \(steps, privacy: .public) \(known ? call.name : "unknown", privacy: .public) \
                     took \(Self.seconds(clock.now - begun), privacy: .public) s
                     """)
+                if call.name == "type_text" {
+                    Self.log.notice("Typing outcome: \(Self.typingOutcome(outcome), privacy: .public)")
+                }
                 switch outcome {
                 case .result(let text):
                     // Only the newest screen is any use, and resending old ones slows every step.
@@ -327,6 +344,22 @@ public struct ControlResponder: AssistantResponder {
         throw LanguageModelError.unavailable("The answer from ChatGPT was interrupted.")
     }
 
+    /// A fixed label for the log. The reply itself can name an app, so it isn't logged.
+    private static func typingOutcome(_ outcome: Outcome) -> String {
+        let text: String
+        switch outcome {
+        case .result(let result): text = result
+        case .stop(let reason): return reason == couldNotType ? "gave up" : "stopped"
+        case .picture: return "other"
+        }
+        if text.hasPrefix("Typed.") { return "shown" }
+        if text.hasPrefix("Sent the text") { return "sent but not shown" }
+        if text.hasPrefix("Look first") { return "no such element in the last look" }
+        if text.hasPrefix("A different app") { return "another app in front" }
+        if text.hasPrefix("Refused") { return "refused by the rules" }
+        return "failed"
+    }
+
     private static func seconds(_ duration: Duration) -> String {
         let parts = duration.components
         return String(format: "%.1f", Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
@@ -340,7 +373,7 @@ public struct ControlResponder: AssistantResponder {
 
     private func perform(
         _ call: Call, request: String, seen: inout ScreenSnapshot?, pictured: inout WindowPicture?,
-        acted: inout Bool
+        acted: inout Bool, failedTyping: inout Int
     ) async throws -> Outcome {
         guard await mac.isAllowedToControl() else {
             return .stop("I need Accessibility permission to do that. Allow STARK LAB in System Settings, "
@@ -414,6 +447,8 @@ public struct ControlResponder: AssistantResponder {
                 if typing {
                     let shown = try await mac.type(text, into: element)
                     acted = true
+                    failedTyping = shown ? 0 : failedTyping + 1
+                    if failedTyping >= Self.maximumFailedTyping { return .stop(Self.couldNotType) }
                     return .result(shown ? "Typed. The field shows the text." : "Sent the text, but the field doesn't show it.")
                 }
                 try await mac.click(element)
@@ -482,6 +517,10 @@ public struct ControlResponder: AssistantResponder {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
+            if call.name == "type_text" {
+                failedTyping += 1
+                if failedTyping >= Self.maximumFailedTyping { return .stop(Self.couldNotType) }
+            }
             return .result("That didn't work: \(error.localizedDescription)")
         }
     }
