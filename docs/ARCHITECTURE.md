@@ -199,6 +199,14 @@ untested, so the developer chose to press the profile through Accessibility.
   2026 from the "Last attempt" diagnostics, which record counts only).
 - Only known browsers are touched. It never types, and PIN prompts are left to the user.
 - "Selected" requires the heading to disappear afterwards.
+- **Safari (3 December 2026):** the first press did nothing there (the user switched from Chrome; STARK
+  reported pressing the name while the picker stayed). Safari exposes far more elements as pressable
+  than Chrome, so the nearest pressable item was probably the name text, not the profile link. Now
+  `select` tries, until the picker goes: AXPress on the enclosing `AXLink`/`AXButton`, AXPress on the
+  nearest pressable item, then a single mouse click at the centre of the link or name (only if that
+  point belongs to the browser, which stays front; the pointer is put back). The "Last attempt" line
+  says which were tried and how the name was found. The user confirmed it works in Safari on 3 December
+  2026 (which of the three steps succeeded wasn't reported).
 - Confirmed by the user on 2 December 2026 in Chrome ("It works now"): "Alex" was chosen
   after the `AXEnhancedUserInterface` fix. Other browsers are untested.
 

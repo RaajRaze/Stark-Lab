@@ -59,7 +59,7 @@ Music app.
 - Timers and alarms (built 2 December 2026, uncommitted): set, list, cancel, chime, spoken alert, notification.
 - Opening files from one chosen folder (the user opened Chemistry Textbook.pdf with it on 2 December 2026; typo tolerance and the folder-access prompt for Documents/Desktop/Downloads are not confirmed), and the voice speed/pitch controls (built, not yet judged by the user).
 - (Both Accessibility features were confirmed by the user on 2 December 2026: **Netflix
-  profile choosing** in Chrome, after setting `AXEnhancedUserInterface`, and **Music
+  profile choosing** in Chrome, after setting `AXEnhancedUserInterface`, and in Safari (3 December 2026), and **Music
   auto-play**, with no detail on which songs. Other browsers are untested.)
 - Permissions surviving a rebuild now that builds are signed with the certificate.
 - Real external monitor, Notes/Reminders tasks, routines saved/edited by the user.
