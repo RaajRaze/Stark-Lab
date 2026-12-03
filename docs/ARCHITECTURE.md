@@ -247,6 +247,10 @@ Added 2 December 2026. The one item left from the original brief.
   visible (`WindowActivity`); the pixel ratio steps down (2, 1.5, 1) if frames overrun their budget for
   1.5 s, never back up; reduced-motion removes rotation and drops to 15 fps. Measured about 55 fps in the
   real web view.
+- **Released when unseen (3 December 2026):** after the stage has been out of sight for 60 s,
+  `ReactorStage` removes `Reactor3DView`, which ends the page's web process, and puts it back when
+  the window can be seen. Measured with STARK hidden: about 367 MB in all its processes before,
+  about 205 MB after. The reactor was back within about 2 s of showing the window.
 - **Switch and fallback:** `StageStyle` (`use3DReactor` in defaults, default on). If the page reports
   `unsupported`, fails to load or is missing, `markUnavailable` shows the flat reactor without
   changing the saved choice.

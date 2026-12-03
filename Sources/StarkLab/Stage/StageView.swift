@@ -52,11 +52,19 @@ private struct ReactorStage: View {
     @Environment(WindowActivity.self) private var activity
     @Environment(VoiceSignal.self) private var voice
     @Environment(\.interfaceScale) private var scale
+    /// False once the window has been out of sight for a while. That releases the 3D page and
+    /// the memory it holds; it loads again, in about a second, when the window can be seen.
+    @State private var keeps3DPage = true
+
+    /// Long enough that glancing at another app and back never reloads the page.
+    private static let unseenGrace: Duration = .seconds(60)
 
     var body: some View {
         VStack(spacing: 14 * scale) {
             Group {
-                if style.isShowing3D {
+                if style.isShowing3D && !keeps3DPage {
+                    Color.clear
+                } else if style.isShowing3D {
                     Reactor3DView(state: session.state, isActive: activity.isVisible, voice: voice) { status in
                         switch status {
                         case .ready: style.markAvailable()
@@ -70,6 +78,14 @@ private struct ReactorStage: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task(id: activity.isVisible) {
+                guard !activity.isVisible else {
+                    keeps3DPage = true
+                    return
+                }
+                try? await Task.sleep(for: Self.unseenGrace)
+                if !Task.isCancelled { keeps3DPage = false }
+            }
             StateReadout(
                 state: session.state, isPreviewing: session.isPreviewing,
                 transcript: session.liveTranscript)
