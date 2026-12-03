@@ -467,8 +467,15 @@ content can try to mislead the model (prompt injection). That risk is reduced, n
 - Timings and counts are logged (`subsystem == "com.starklab.assistant" && category == "control"`),
   never screen contents, typed text or the request.
 - 25 steps and 120 s of working time at most. Stop (⌘., ⌃⌥Space, the menu) cancels.
-- `MacScreen` uses Accessibility only: `AXPress`, focus, and inserting text into the selection.
-  No mouse movement, no synthetic typing, no screenshots (part B), no shell commands (stage 3).
+- `MacScreen` acts through Accessibility: `AXPress`, focus, and inserting text into the
+  selection. No synthetic typing and no shell commands (stage 3).
+- **Part B, pictures (3 December 2026; the user chose "see and click").** `screenshot` captures
+  only the front app's focused window with ScreenCaptureKit (needs Screen Recording), after the
+  closed-app check, at most 1400 px wide, as JPEG; only the newest is resent. `click_at` moves the
+  mouse, clicks and puts it back. Before that, the window must not have moved and the element at
+  that point must belong to the same app. It asks, with the spot ringed on screen, unless macOS
+  reports a button, link or the like there with a name that isn't risky. Unreadable apps can't be
+  typed into.
 - "Done" in a reply is the model's word. It is told to look again and to say when it can't
   confirm, but the app does not check.
 
@@ -589,6 +596,15 @@ Animation layers.
 
 ## Not yet verified
 
+- **Talk badge going missing (reported 3 December 2026, cause unknown).** Twice the shortcut
+  listened but no badge appeared; restarting STARK fixed it. Changes made on suspicion: the panel
+  is recreated each time instead of reused, it can join other apps' full-screen spaces, and it is
+  hidden only while a STARK window is key on the current Space (not merely because the app is
+  active). The log (`category == "badge"`) records where it went. After the
+  rebuild the user reported it showing over Safari once; whether it stays that way is unknown.
+- **Screenshots and spot clicks (added 3 December 2026).** Unit tested with a pretend Mac. Never
+  run for real: the capture, the permission prompt, whether the model accepts pictures on the
+  plan route, where the ring and the click land (including on a second display).
 - **Netflix play command (added 3 December 2026).** The user reported that "open Netflix and play
   The Middle" played in under 7 s in Safari. Not reported: other titles, a title not on Netflix,
   Chrome or another browser, the "who's watching" screen, or a film with no pop-up.

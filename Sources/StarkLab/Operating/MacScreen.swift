@@ -2,22 +2,26 @@ import AppKit
 import ApplicationServices
 import StarkLabCore
 import os
+import ScreenCaptureKit
 
 /// Reads and operates the front window through macOS Accessibility.
 ///
-/// It presses named controls and inserts text into fields. It never moves the mouse, and the only
-/// keys it can press are the few in `ControlKey`. What may be done is decided before this is
+/// It presses named controls and inserts text into fields. The mouse is moved only to click a spot
+/// in a picture of a window that can't be read as text. The only keys it can press are the few in
+/// `ControlKey`. What may be done is decided before this is
 /// called, by the rules in the core.
 actor MacScreen: MacOperating {
     enum Problem: LocalizedError {
         case noWindow
         case changed
+        case covered
         case refused(String)
 
         var errorDescription: String? {
             switch self {
             case .noWindow: "I couldn't read a window there."
             case .changed: "The screen changed, so I didn't touch it."
+            case .covered: "Something else is over that spot, so I didn't click."
             case .refused(let what): "The app didn't accept \(what)."
             }
         }
@@ -32,6 +36,9 @@ actor MacScreen: MacOperating {
     /// What the last look found, by the number it was given.
     private var found: [Int: AXUIElement] = [:]
     private var lookedAt: pid_t = 0
+    /// The window in the last picture: whose it was, where, and the picture's size.
+    private var pictured: (pid: pid_t, frame: CGRect, width: Int, height: Int)?
+    private static let widestPicture: CGFloat = 1_400
 
     init(opener: any ApplicationOpening) {
         self.opener = opener
@@ -282,6 +289,114 @@ actor MacScreen: MacOperating {
             event?.postToPid(app.processIdentifier)
         }
         try await Task.sleep(for: .milliseconds(600))
+    }
+
+    // MARK: - Pictures
+
+    func isAllowedToCapture() async -> Bool {
+        // The request shows macOS's own prompt; only the user can grant it.
+        CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
+    }
+
+    func capture() async throws -> WindowPicture {
+        let (app, application) = try frontApplication()
+        guard let window = Self.element(application, kAXFocusedWindowAttribute)
+                ?? Self.element(application, kAXMainWindowAttribute),
+              let frame = Self.frame(window) else { throw Problem.noWindow }
+        pictured = nil
+        let taken = try await Self.photograph(pid: app.processIdentifier, near: frame, widest: Self.widestPicture)
+        pictured = (app.processIdentifier, taken.frame, taken.width, taken.height)
+        return WindowPicture(
+            app: FrontApp(name: app.localizedName ?? "that app", bundleID: app.bundleIdentifier ?? ""),
+            jpeg: taken.jpeg, width: taken.width, height: taken.height)
+    }
+
+    /// That one window, without anything that overlaps it.
+    private nonisolated static func photograph(
+        pid: pid_t, near frame: CGRect, widest: CGFloat
+    ) async throws -> (jpeg: Data, frame: CGRect, width: Int, height: Int) {
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        func distance(_ other: CGRect) -> CGFloat {
+            abs(other.minX - frame.minX) + abs(other.minY - frame.minY)
+                + abs(other.width - frame.width) + abs(other.height - frame.height)
+        }
+        guard let window = content.windows
+            .filter({ $0.owningApplication?.processID == pid && $0.windowLayer == 0 })
+            .min(by: { distance($0.frame) < distance($1.frame) }), distance(window.frame) < 60 else {
+            throw Problem.noWindow
+        }
+        let scale = min(1, widest / max(window.frame.width, 1))
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(window.frame.width * scale)
+        configuration.height = Int(window.frame.height * scale)
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = true
+        let image = try await SCScreenshotManager.captureImage(
+            contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration)
+        guard let jpeg = NSBitmapImageRep(cgImage: image)
+            .representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { throw Problem.noWindow }
+        return (jpeg, window.frame, image.width, image.height)
+    }
+
+    /// The screen point for a spot in the picture, and whatever is there. The window must not have
+    /// moved, and what's on top at that point must belong to the same app.
+    private func target(x: Int, y: Int) throws -> (point: CGPoint, element: AXUIElement) {
+        guard let picture = pictured,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == picture.pid else { throw Problem.changed }
+        let application = AXUIElementCreateApplication(picture.pid)
+        guard let window = Self.element(application, kAXFocusedWindowAttribute)
+                ?? Self.element(application, kAXMainWindowAttribute),
+              let now = Self.frame(window),
+              abs(now.minX - picture.frame.minX) < 4, abs(now.minY - picture.frame.minY) < 4,
+              abs(now.width - picture.frame.width) < 4, abs(now.height - picture.frame.height) < 4
+        else { throw Problem.changed }
+        let point = CGPoint(
+            x: picture.frame.minX + (CGFloat(x) + 0.5) / CGFloat(picture.width) * picture.frame.width,
+            y: picture.frame.minY + (CGFloat(y) + 0.5) / CGFloat(picture.height) * picture.frame.height)
+
+        var found: AXUIElement?
+        guard picture.frame.contains(point),
+              AXUIElementCopyElementAtPosition(
+                AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success,
+              let element = found else { throw Problem.changed }
+        // Browsers draw pages in helper processes, so the item's window is checked too.
+        var owner: pid_t = 0
+        var belongs = AXUIElementGetPid(element, &owner) == .success && owner == picture.pid
+        if !belongs, let window = Self.element(element, kAXWindowAttribute) {
+            belongs = AXUIElementGetPid(window, &owner) == .success && owner == picture.pid
+        }
+        guard belongs else { throw Problem.covered }
+        return (point, element)
+    }
+
+    func spot(x: Int, y: Int) async throws -> (point: CGPoint, element: ScreenElement?) {
+        let found = try target(x: x, y: y)
+        // The nearest thing that can be pressed, a few levels up from what is exactly there.
+        var node: AXUIElement? = found.element
+        for _ in 0..<4 {
+            guard let current = node else { break }
+            if let described = Self.describe(current, number: 0, inDialog: false),
+               described.isSecure || described.canPress || described.canType {
+                return (found.point, described)
+            }
+            node = Self.element(current, kAXParentAttribute)
+        }
+        return (found.point, nil)
+    }
+
+    func clickSpot(x: Int, y: Int) async throws {
+        try await Task.sleep(for: .milliseconds(150))  // The question and marker must be gone.
+        let point = try target(x: x, y: y).point
+        let original = CGEvent(source: nil)?.location
+        let source = CGEventSource(stateID: .privateState)
+        for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+                .post(tap: .cghidEventTap)
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        if let original { CGWarpMouseCursorPosition(original) }  // The pointer goes back where it was.
+        try await Task.sleep(for: .milliseconds(400))
     }
 
     // MARK: - Accessibility values

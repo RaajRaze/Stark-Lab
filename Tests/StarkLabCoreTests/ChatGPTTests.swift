@@ -261,6 +261,11 @@ private let context = ConversationContext(
         #expect(limit.errorDescription?.contains("usage limit") == true)
     }
 
+    @Test func withoutControlItPointsToTheSwitch() {
+        let text = ModelResponder.chatGPTInstructions(on: Date(timeIntervalSince1970: 0))
+        #expect(text.contains("\"Let STARK control my Mac\" is off"))
+    }
+
     @Test func aFailureBecomesAReplyNotACrash() async throws {
         let responder = ModelResponder(
             model: ChatGPTModel(connection: FakeConnection(status: 401, reply: ["{}"])),

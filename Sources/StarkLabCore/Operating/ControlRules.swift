@@ -59,6 +59,22 @@ public struct ScreenSnapshot: Equatable, Sendable {
     }
 }
 
+/// A picture of the front window, and nothing else on the screen.
+public struct WindowPicture: Equatable, Sendable {
+    public let app: FrontApp
+    public let jpeg: Data
+    /// In pixels; `click_at` uses these coordinates.
+    public let width: Int
+    public let height: Int
+
+    public init(app: FrontApp, jpeg: Data, width: Int, height: Int) {
+        self.app = app
+        self.jpeg = jpeg
+        self.width = width
+        self.height = height
+    }
+}
+
 /// Chooses what to list when a window holds more than fits: a pop-up first, since it is what
 /// the user is looking at, then what is on screen, then what would need scrolling to.
 public enum ScreenOrder {
@@ -163,6 +179,20 @@ enum ControlRules {
             return .ask("Click “\(name.prefix(60))” in \(app.name)?")
         }
         return .allow
+    }
+
+    /// A click at a spot, for apps that can't be read as text. It goes ahead without asking only
+    /// if macOS reports a button or the like there, with a name that isn't risky.
+    static func clickSpot(_ element: ScreenElement?, in app: FrontApp) -> ControlVerdict {
+        if let reason = refusal(for: app) { return .refuse(reason) }
+        let ask = ControlVerdict.ask("Click the marked spot in \(app.name)?")
+        guard let element else { return ask }
+        if element.isSecure { return .refuse("That's a password field, which I don't touch.") }
+        let named = !element.label.trimmingCharacters(in: .whitespaces).isEmpty
+        let isControl = ["button", "link", "checkbox", "option", "menu item", "pop-up menu", "menu button", "disclosure"]
+            .contains(element.role)
+        guard element.canPress, isControl, named else { return ask }
+        return click(element, in: app)
     }
 
     static func type(_ text: String, into element: ScreenElement, in app: FrontApp) -> ControlVerdict {

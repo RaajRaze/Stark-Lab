@@ -268,7 +268,7 @@ struct ControlPanelView: View {
                         .toggleStyle(.switch)
                         .tint(Theme.warning)
                     note(chatGPT.controlsMac
-                        ? "On. When you ask for something done, what's in the front window goes to OpenAI. STARK asks before sending, deleting or replacing, and never types passwords or payments. ⌃⌥Space or Stop ends a task. Needs Accessibility permission."
+                        ? "On. When you ask for something done, what's in the front window goes to OpenAI. STARK asks before sending, deleting or replacing, and never types passwords or payments. For apps it can't read, it may send a picture of that window (Screen Recording permission). ⌃⌥Space or Stop ends a task. Needs Accessibility permission."
                         : "Off. ChatGPT only answers.")
                 }
                 if chatGPT.showsWelcome {

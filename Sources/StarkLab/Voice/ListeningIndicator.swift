@@ -1,4 +1,5 @@
 import AppKit
+import os
 import Observation
 import StarkLabCore
 import SwiftUI
@@ -33,6 +34,8 @@ final class ListeningIndicator {
     private var panel: NSPanel?
     private var wasRecording = false
     private var lingering: Task<Void, Never>?
+    /// Where the badge went and why, never what was said. For when it goes missing.
+    private static let log = Logger(subsystem: "com.starklab.assistant", category: "badge")
 
     private static let width: CGFloat = 380
     private static let shortHeight: CGFloat = 76
@@ -83,9 +86,16 @@ final class ListeningIndicator {
         let operating = control.step != nil && !recording
         let thinking = (session.state == .thinking && !recording) || operating
         let speaking = session.state == .speaking && !session.isPreviewing
-        let inBackground = !NSApp.isActive
+        // Only a STARK window that is really being used here makes the badge unnecessary.
+        // Being the active app isn't enough: its windows may be closed or on another Space.
+        let inUse = NSApp.isActive && (NSApp.keyWindow.map { $0 !== panel && $0.isVisible && $0.isOnActiveSpace } ?? false)
+        let inBackground = !inUse
 
         if recording != wasRecording {
+            Self.log.notice("""
+                Recording \(recording ? "began" : "ended", privacy: .public): app active \
+                \(NSApp.isActive, privacy: .public), STARK window in use \(inUse, privacy: .public)
+                """)
             wasRecording = recording
             if inBackground { play(recording ? "Tink" : "Pop") }
         }
@@ -150,10 +160,13 @@ final class ListeningIndicator {
         lingering?.cancel()
         lingering = nil
         panel?.orderOut(nil)
+        // A new one is made next time. A panel kept and reused can stay tied to one Space.
+        panel = nil
     }
 
     private func present(height: CGFloat, clickable: Bool) {
-        let panel = panel ?? makePanel()
+        let isNew = self.panel == nil
+        let panel = self.panel ?? makePanel()
         self.panel = panel
         panel.ignoresMouseEvents = !clickable  // Only a reply can be clicked; the rest never gets in the way.
         panel.setContentSize(NSSize(width: Self.width, height: height))
@@ -162,6 +175,12 @@ final class ListeningIndicator {
             panel.setFrameOrigin(NSPoint(x: area.midX - Self.width / 2, y: area.maxY - height - 14))
         }
         panel.orderFrontRegardless()  // In front without making STARK the active app.
+        if isNew {
+            Self.log.notice("""
+                Badge shown: on the current Space \(panel.isOnActiveSpace, privacy: .public), \
+                visible \(panel.isVisible, privacy: .public)
+                """)
+        }
     }
 
     private func makePanel() -> NSPanel {
@@ -175,7 +194,8 @@ final class ListeningIndicator {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        // The last one lets it float over other apps' full-screen and Stage Manager spaces.
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .canJoinAllApplications]
         let view = ClickableHostingView(rootView: Badge(model: model, session: session, signal: signal, control: control))
         view.onClick = { [weak self] in
             self?.hide()

@@ -14,6 +14,7 @@ final class ControlPrompter {
     private(set) var step: String?
 
     @ObservationIgnored private var panel: NSPanel?
+    @ObservationIgnored private var marker: NSPanel?
     @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
 
@@ -23,13 +24,14 @@ final class ControlPrompter {
         self.step = step
     }
 
-    func ask(_ question: String) async -> Bool {
+    /// `spot` is in screen coordinates measured from the top left, as Accessibility gives them.
+    func ask(_ question: String, marking spot: CGPoint? = nil) async -> Bool {
         answer(false)  // An older question can't still be open, but never leave one hanging.
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { return continuation.resume(returning: false) }
                 waiting = continuation
-                present(question)
+                present(question, marking: spot)
                 expiry = Task { [weak self] in
                     try? await Task.sleep(for: Self.patience)
                     if !Task.isCancelled { self?.answer(false) }
@@ -45,11 +47,33 @@ final class ControlPrompter {
         expiry = nil
         panel?.orderOut(nil)
         panel = nil
+        marker?.orderOut(nil)
+        marker = nil
         waiting?.resume(returning: allowed)
         waiting = nil
     }
 
-    private func present(_ question: String) {
+    /// A ring around the spot a question is about. Clicks pass straight through it.
+    private func mark(_ point: CGPoint) {
+        let size: CGFloat = 46
+        let ring = NSPanel(
+            contentRect: NSRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ring.level = .modalPanel
+        ring.backgroundColor = .clear
+        ring.isOpaque = false
+        ring.ignoresMouseEvents = true
+        ring.hidesOnDeactivate = false
+        ring.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        ring.contentView = NSHostingView(rootView: ZStack {
+            Circle().stroke(Theme.warning, lineWidth: 3).padding(3)
+            Circle().fill(Theme.warning).frame(width: 6, height: 6)
+        })
+        ring.orderFrontRegardless()
+        marker = ring
+    }
+
+    private func present(_ question: String, marking spot: CGPoint?) {
         let view = Question(text: question) { [weak self] allowed in self?.answer(allowed) }
         let hosting = FirstClickHostingView(rootView: view)
         let size = hosting.fittingSize
@@ -64,9 +88,17 @@ final class ControlPrompter {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.contentView = hosting
-        if let area = NSScreen.main?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: area.midY))
+        // Screen coordinates here count up from the bottom of the first screen.
+        let marked = spot.flatMap { point in
+            NSScreen.screens.first.map { CGPoint(x: point.x, y: $0.frame.maxY - point.y) }
         }
+        if let area = NSScreen.main?.visibleFrame {
+            var y = area.midY
+            // Keep the question clear of the spot it is asking about.
+            if let marked { y = marked.y > area.midY ? area.minY + 90 : area.maxY - size.height - 120 }
+            panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: y))
+        }
+        if let marked { mark(marked) }
         panel.orderFrontRegardless()
         self.panel = panel
         NSSound(named: NSSound.Name("Funk"))?.play()
@@ -109,5 +141,8 @@ final class ControlPrompter {
 
 extension ControlPrompter: ControlPrompting {
     nonisolated func confirm(_ question: String) async -> Bool { await ask(question) }
+    nonisolated func confirm(_ question: String, marking spot: CGPoint) async -> Bool {
+        await ask(question, marking: spot)
+    }
     nonisolated func show(_ step: String?) async { await update(step) }
 }

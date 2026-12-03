@@ -371,8 +371,13 @@ each step.
   saving, before most uses of Return, and before pressing anything without a clear name.
 - It won't read or use terminals, code editors, Shortcuts, System Settings, password managers,
   other AI assistants or STARK itself, and never types passwords or payment details.
+- **Apps it can't read** (some games and drawing apps): it can take a picture of that one window
+  and click a spot in it, moving your mouse and putting it back. It rings the spot and asks first,
+  unless macOS reports a clearly named, harmless button there. It can't type in such apps. Needs
+  **Screen Recording** permission (quit and reopen STARK after allowing it).
 - **Stop it:** ⌃⌥Space from any app, ⌘. in STARK, or Cancel on a question.
-- **Privacy:** during a task the text in the front window goes to OpenAI.
+- **Privacy:** during a task the text in the front window, and sometimes a picture of it, goes to
+  OpenAI, including anything private that is showing.
 - **Be careful:** a web page or email can contain text meant to trick the AI. The limits reduce
   what that can do but can't rule it out, and it can simply get things wrong. Watch it.
 
