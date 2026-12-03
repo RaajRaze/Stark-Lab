@@ -486,7 +486,7 @@ Animation layers.
 ## Not yet verified
 
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
-  Chrome. Safari, Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
+  Chrome and Safari. Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.
 - **3D reactor (added 2 December 2026).** The scene was checked in Chromium and in a real `WKWebView`
   (state changes, colour easing, about 55 fps, offline, locked down). The command layer is unit tested.
@@ -564,7 +564,6 @@ below is kept as the record of what hasn't been confirmed one by one.
    prewarming); the user confirmed it works and feels faster. Next lever: the 1.6 s end-of-speech pause.
 3. **A global talk shortcut — done 2 December 2026** (⌃⌥Space, with a floating
    LISTENING/THINKING badge). The user confirmed it works.
-4. **Three.js views.** A separate `WKWebView` module with Three.js bundled locally,
-   with typed messages between Swift and JavaScript.
+4. **Three.js views — done 2 December 2026** (see "The 3D reactor").
 5. **More Mac automation.** Extend `LocalCommand`, keeping these safety rules and adding
    confirmation where needed.

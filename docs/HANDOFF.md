@@ -1,99 +1,140 @@
 # STARK LAB: handoff for a new Claude Code session
 
-Written 2 December 2026. Read this first, then `docs/ARCHITECTURE.md` (design, safety
-rules, the full "Not yet verified" list) and `README.md` (how the user runs it).
+Written 3 December 2026, at the end of a long session. Read this first, then `docs/ARCHITECTURE.md`
+(design, safety rules, the "Not yet verified" list) and `README.md` (how the user runs it).
+This file is private to the development repository: it is about the user, so keep it out of anything public.
 
-## What it is
-A personal, JARVIS-style assistant for macOS: a cinematic full-screen interface with an
-animated reactor, a companion control window, voice in and out, answers from Apple's
-on-device model, and commands that open apps and carry out tasks. The user, who asks to
-be addressed as **Rev Global**, built it in one long conversation, in phases.
+## How to work with the user
 
-The original brief asked for a cloud AI API (and no Ollama). The user then stopped the
-ChatGPT hookup ("no API for now"), so Apple's on-device model is used instead.
+- **Start every reply with "Rev Global".** That is how they asked to be addressed.
+- **Free only. No cloud AI** unless they ask. Music must play in the desktop Music app, not a browser.
+- They prefer **not to use the Terminal**. They push with **GitHub Desktop** ("Push origin"). You cannot
+  push for them (no `gh`, no credentials); after a commit, tell them to push.
+- **Ask before rebuilding** and **before committing**. Their usual replies are "Yes, rebuild now" and
+  "Yes, commit it". After `./scripts/build-app.sh`, say they must quit (⌘Q) and reopen STARK: a still-running
+  old copy once made a new feature look broken. Check with `pgrep -fl StarkLab`.
+- They approve macOS permission prompts themselves; assistants can't click those.
+- They often reply with a screenshot and few words. Explain plainly, keep what was **tested** apart from what
+  **wasn't**, and don't call something working until they confirm it.
 
-## Environment
-- MacBook (A18 Pro, 8 GB), macOS 27, **Command Line Tools only (no Xcode)**, Swift 6.3.
-  One built-in display; an external monitor has never been tested.
-- Swift Package, not an Xcode project. App target `StarkLab` (SwiftUI + AppKit lifecycle),
-  logic library `StarkLabCore` (no UI), tests `StarkLabCoreTests` (Swift Testing).
-- Folder: `~/Projects/Stark-Lab` (renamed from `STARK-LAB` mid-project; if a build fails with
-  a module-cache path clash, delete `.build`).
+## The two projects
+
+| | Mac (the original) | Windows (for friends) |
+|---|---|---|
+| Folder | `~/Projects/Stark-Lab` | `~/Projects/Stark-Lab-Windows` |
+| GitHub | `RaajRaze/Stark-Lab`, **private** | `RaajRaze/Stark-Lab-Windows`, **public** |
+| Stack | Swift Package, SwiftUI + AppKit, Apple on-device model | Electron, plain JavaScript |
+| Tests | 299 Swift + 12 web (`Reactor3D/`) | 52 unit + a 32-check smoke test |
+| State on 3 Dec | all committed and pushed (`b656139`) | all pushed; release **v0.2.0** published |
+
+**Mac environment:** MacBook (A18 Pro, 8 GB), macOS 27, **Command Line Tools only (no Xcode)**, Swift 6.3, Node 26
+and npm. One built-in display; an external monitor has never been tested. The user switched from Chrome to
+**Safari** on 3 December.
 
 ## Commands
+
+Mac:
 ```bash
-./scripts/test.sh                  # 174 tests; adds the flags the Command Line Tools need
-./scripts/build-app.sh [--run]     # builds "build/STARK LAB.app" and signs it
-./scripts/create-signing-certificate.sh   # one-off; already done
+./scripts/test.sh                          # Swift tests (never bare `swift test`)
+./scripts/build-app.sh                     # builds and signs build/STARK LAB.app
+./scripts/build-app.sh --distribution      # dist/STARK LAB.app + zip for sharing (ad-hoc signed)
+swift build --product StarkLab             # compile check without touching the app
+cd Reactor3D && npm install && npm test && npm run build   # only if changing the 3D scene
 ```
-Don't use bare `swift test` or `swift run`. The `.app` bundle is needed for permissions.
+Windows project (on this Mac):
+```bash
+npm test            # 52 tests; GitHub builds with Node 22, check with: npx -y -p node@22 -p npm@10 npm test
+npm run smoke       # real Electron window with a fake PC behind it
+npx electron-builder --win zip --x64       # only the ZIP builds here; installer/portable need GitHub
+```
+A Windows release: bump `version` in `package.json`, commit, the user pushes, tags `vX.Y.Z` on the top commit in
+GitHub Desktop and pushes again. GitHub Actions builds and publishes. The public API shows status without a login.
 
-## Layout
-- `Sources/StarkLabCore/`: `AssistantSession` (state machine: idle/listening/thinking/
-  speaking), `ReactorDynamics`, `DisplayPlan`, `StageLayout`; `Automation/` (parsers,
-  `ActionPerformer`, `SongMatcher`, `AppleMusicCatalog`, `AutoPlay`, `NetflixProfile`,
-  `AutomationScript`); `Intelligence/` (`ModelResponder`, `ConversationContext`);
-  `Voice/` (`ClapDetector`, `ClapVerifier`); `Routines/`.
-- `Sources/StarkLab/`: `App` (delegate, menu), `Windows/DisplayCoordinator`, `Stage`,
-  `Reactor` (Canvas rendering), `Control` (companion window), `Conversation`, `Voice`
-  (on-device recognition, speech, clap listener), `Automation` (opening apps, osascript,
-  Music/Netflix Accessibility code), `Intelligence` (Foundation Models adapter), `Routines`.
-- Request flow: typed or spoken text → `AssistantSession` → `CommandResponder` → saved
-  routine, built-in command, or otherwise the on-device model → reply, spoken aloud.
+## Layout (Mac)
 
-## What exists (state as reported)
-Built, and the user said "Everything works" on 1 Dec without saying which items they tried:
-interface and control window; push-to-talk (on-device recognition only); spoken replies;
-on-device AI chat; opening any installed app; tasks (Music, web, YouTube, Notes, Reminders,
-Maps, volume, Shortcuts, known sites like Netflix); clap-twice-to-return (key/click veto plus
-Apple's sound classifier); custom routines; Apple Music search that opens the song in the
-Music app.
+- `Sources/StarkLabCore/` pure logic, tested: `AssistantSession` (state machine, streaming speech, follow-up,
+  announcements), `Automation/` (command parsers, `ActionPerformer`, files, timers, system actions),
+  `Intelligence/` (model responder), `Voice/`, `Routines/`, `Reactor3DCommand`.
+- `Sources/StarkLab/` the app: `App` (delegate, menu bar item, login item, global shortcut), `Windows`, `Stage`,
+  `Reactor` (flat and 3D), `Control`, `Voice` (recognition, speech, badge, claps), `Automation` (Netflix, Music,
+  scripts, brightness), `Files`, `Timers`, `Intelligence`, `Routines`.
+- `Reactor3D/` Three.js source; `Resources/Reactor3D/` the built bundle (checked in, copied into the app).
+- Windows project: `src/core` (rules, ported from Swift with the same wording), `src/main`, `src/renderer`,
+  `test`, `smoke`, `.github/workflows/build.yml`. See its `docs/DESIGN.md`.
 
-**Confirmed by the user on 2 December 2026 (no detail given):** Netflix profile choosing, Music auto-play, the global talk shortcut ⌃⌥Space with its LISTENING/THINKING badge, and streaming replies ("works and feels faster").
+## What the Mac app does, and how sure we are
 
-**Built but not yet confirmed working:**
-- The 3D reactor (Three.js in a web view, built 2 December 2026; source in `Reactor3D/`, built files in `Resources/Reactor3D/`).
-- System controls: dark mode, brightness, Do Not Disturb (via two user Shortcuts), lock, display sleep, screenshot, battery (built 2 December 2026; brightness and battery checked on real hardware).
-- Follow-up listening (built 2 December 2026): the microphone reopens for 6 s after a spoken answer that invites a reply.
-- Open at login (the switch and a real login are untried), quiet start (checked with `--background`), menu-bar item (icon seen by the user; menu untried) and app icon (built 2 December 2026).
-- Timers and alarms (built 2 December 2026, uncommitted): set, list, cancel, chime, spoken alert, notification.
-- Opening files from one chosen folder (the user opened Chemistry Textbook.pdf with it on 2 December 2026; typo tolerance and the folder-access prompt for Documents/Desktop/Downloads are not confirmed), and the voice speed/pitch controls (built, not yet judged by the user).
-- (Both Accessibility features were confirmed by the user on 2 December 2026: **Netflix
-  profile choosing** in Chrome, after setting `AXEnhancedUserInterface`, and in Safari (3 December 2026), and **Music
-  auto-play**, with no detail on which songs. Other browsers are untested.)
-- Permissions surviving a rebuild now that builds are signed with the certificate.
-- Real external monitor, Notes/Reminders tasks, routines saved/edited by the user.
+**Confirmed by the user:** push-to-talk, spoken replies, on-device answers, opening apps, tasks; custom routines
+(they have "Study mode" and "Movie Mode"); clap to return; Netflix profile choosing (Chrome, then **Safari** on
+3 Dec; their profile is "Raaj"); Music auto-play; global talk shortcut ⌃⌥Space and its badge; faster
+sentence-by-sentence replies ("works and feels faster"); opening a file from their folder
+(`~/Desktop/Books/Textbooks`); the menu-bar icon appears.
+
+**Built, committed, never reported on** (they said "commit it" or moved on):
+- reply shown in the floating badge, and clicking it to read a long reply
+- timers and alarms (chime, spoken alert, notification)
+- typo-tolerant file matching; voice speed/pitch and CALM BRITISH (their saved settings suggest they used them)
+- open at login (switch and a real login), quiet start, menu items, app icon
+- follow-up listening
+- system controls (dark mode, lock, display sleep, screenshot, Do Not Disturb via two Shortcuts they must make;
+  brightness and battery were run for real here)
+- the 3D reactor inside the real window, and its battery cost
+
+## Windows version
+
+0.2.0 has: commands, timers/alarms, files from one folder, system controls, routines, follow-up listening, voice
+settings, 3D reactor, tray, open at sign-in, floating badge. **Never run on a Windows PC** by anyone we've heard
+from: the Start Menu scan, PowerShell speech recognition, every system control, tray, sign-in and installer are
+untested. No AI answers (no Windows equivalent). Waiting on friends' reports. It lacks the Mac-only features
+listed in its README.
+
+## Open items
+
+1. **Sharing the Mac app with friends (paused).** Do not make the Mac repo public: its history has their real
+   Gmail on every commit. Plan: a separate public copy with fresh history, committed as
+   `RaajRaze@users.noreply.github.com`, without this file; upload the zip from `--distribution` to a GitHub
+   Release by hand (the `dist/` zip there now is **stale**, rebuild it). Not notarized, so friends must use
+   System Settings → Privacy & Security → Open Anyway (README explains). Apple silicon only; answers need
+   macOS 26 with Apple Intelligence.
+2. Test the "never reported on" list above, and friends' Windows reports.
+3. Ideas they haven't chosen: adjustable 1.6 s end-of-speech pause, calendar questions, a licence (MIT) for the
+   Windows repo (none yet, their decision), external monitor check.
 
 ## Rules to keep (details in ARCHITECTURE.md)
+
 - Only the user's newest message can trigger an action. Model replies are never parsed.
-- AppleScripts are fixed text; user words go in as arguments only. No shell strings.
-- Commands use fixed rules, not the model (it invents commands). If you edit
-  `ModelResponder.instructions`, re-test against the real model.
-- Replies claim success only after confirmation ("Playing", "selected").
-- Nothing sends messages or deletes things. Add confirmation before adding such a task.
-- STARK's only network request is the song search to `itunes.apple.com`.
+- Commands use fixed rules, not the model. A sentence must *begin* with a command.
+- AppleScript and PowerShell are fixed text; user words never go into a script or shell.
+- Replies claim success only after it is confirmed (read back where possible).
+- Files: only plain files inside the chosen folder; never programs or scripts; links never followed out.
+- Never offer shut down, restart, sign out or sleeping the whole computer. Nothing sends messages or deletes
+  things; add confirmation before any task that would.
+- STARK's only network request is Apple's song search. The 3D page is offline with a strict CSP.
+- If you edit `ModelResponder.instructions`, re-test against the real model.
 
-## The user's preferences
-- Start every reply with **Rev Global**.
-- Free only; no cloud AI unless they ask. Music must play in the desktop Music app, not a browser.
-- They approve macOS permission prompts themselves; assistants can't click those.
+## Gotchas learned the hard way
 
-Working guidance (not something the user asked for): keep what was tested apart from what
-wasn't, and don't call a feature working until the user confirms it.
+- **Browsers differ in Accessibility.** Chrome shows page content only after `AXEnhancedUserInterface` (it refuses
+  `AXManualAccessibility`). Safari reports plain text as pressable, so press the link first and fall back to a click.
+  The "Last attempt" line in the Control window records what the picker saw.
+- Your shell has no Accessibility permission, so test Accessibility through the app's own diagnostics.
+- Computer use is blocked from the Music app. A STARK window on another Space can be screenshotted but not
+  scrolled, especially when they are in a full-screen app.
+- New npm blocks install scripts: after installing Electron, `node node_modules/electron/install.js`.
+- `node --test test/` fails on Node 22; list the test files. In zsh `status` is read-only (broke a watcher script),
+  and unquoted variables don't word-split.
+- The Windows installer can't be built on this Mac (its `makensis` is Intel-only).
+- Three.js sprites need `AdditiveBlending` (a custom premultiplied blend made a flat disc). Snapshots of a
+  transparent WKWebView look wrong; compare against an opaque page. A covered window pauses the page.
+- Windows repo commits must use the noreply address (its local git config is set). The clone at
+  `~/Desktop/Tardy!/Stark-Lab` was an accidental empty one.
+- Signing uses the self-signed `STARK LAB Local Signing` certificate; if `codesign` asks for the key they choose
+  Allow. Don't commit build output. A scratch directory is given each session; keep temporary scripts there.
 
-## Gotchas
-- **Computer-use tools are blocked from the Music app.** Don't work around it by inspecting
-  Music another way. The user must check Music behaviour.
-- Background typing into SwiftUI `TextEditor` scrambles text (a tool artifact); use a harness.
-- Rebuilding used to reset permissions (ad-hoc signing). With the certificate it should not,
-  but confirm. When `codesign` asks for the key, the user should choose **Allow**.
-- Don't rebuild while the user is mid-test without warning them.
-- Don't run stray AppleScript or touch their Netflix, Music or Keychain beyond what they ask.
+## How the last session went
 
-## Git
-Local only, no remote. One commit (`9398c6e`). **About 21 files are uncommitted**: routines,
-Netflix site names and profile choosing, auto-play and signing changes, README/doc updates.
-Commit only when the user asks.
-
-## Next ideas (all optional)
-Test the unconfirmed items above; more tasks (calendar); install in Applications.
+1–2 Dec: confirmed and fixed Netflix in Chrome; Music auto-play; added the global shortcut and badge, faster
+replies; put the Mac repo on GitHub through GitHub Desktop; built, published and fixed the Windows version
+(v0.1.0); added voice controls, files from one folder, timers and alarms, badge replies, open at login with a
+menu bar and icon, follow-up listening, system controls, the 3D reactor, and prepared (then paused) sharing the
+Mac app. 2–3 Dec: brought Windows up to v0.2.0 with nearly all the features; fixed Netflix for Safari.
