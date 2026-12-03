@@ -10,8 +10,8 @@ public struct CatalogSong: Equatable, Sendable {
 
 /// Looks songs up in Apple's catalogue, to get a link to open in the Music app.
 ///
-/// This is the one place STARK itself sends anything online: the song and artist
-/// being looked for, and the country.
+/// One of the two places STARK itself sends anything online: here, the song and artist
+/// being looked for, and the country. The other is the weather (`OpenMeteo`).
 public enum AppleMusicCatalog {
     public static let searchHost = "itunes.apple.com"
     private static let resultLimit = 50

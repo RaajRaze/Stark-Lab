@@ -107,9 +107,21 @@ struct MacSystemControl: SystemControl {
     }
 
     func songSearchResults(from url: URL) async throws -> Data {
+        try await Self.download(
+            url, from: [AppleMusicCatalog.searchHost], service: "Apple's song search")
+    }
+
+    func weatherData(from url: URL) async throws -> Data {
+        try await Self.download(url, from: OpenMeteo.hosts, service: "the weather service")
+    }
+
+    /// STARK's only requests of its own: HTTPS, to the named hosts.
+    private static func download(
+        _ url: URL, from hosts: Set<String>, service: String
+    ) async throws -> Data {
         let unreachable = ActionError.failed(
-            "I couldn't reach Apple's song search. Check your internet connection.")
-        guard url.scheme == "https", url.host() == AppleMusicCatalog.searchHost else {
+            "I couldn't reach \(service). Check your internet connection.")
+        guard url.scheme == "https", let host = url.host(), hosts.contains(host) else {
             throw unreachable
         }
         // Ephemeral: no cookies, cache or other history is kept or sent.
@@ -124,7 +136,8 @@ struct MacSystemControl: SystemControl {
             throw unreachable
         }
         guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
-            throw ActionError.failed("Apple's song search isn't answering right now. Try again shortly.")
+            let name = service.prefix(1).uppercased() + service.dropFirst()
+            throw ActionError.failed("\(name) isn't answering right now. Try again shortly.")
         }
         return data
     }

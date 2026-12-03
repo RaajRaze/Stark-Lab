@@ -68,7 +68,8 @@ GitHub Desktop and pushes again. GitHub Actions builds and publishes. The public
 (they have "Study mode" and "Movie Mode"); clap to return; Netflix profile choosing (Chrome, then **Safari** on
 3 Dec; their profile is "Raaj"); Music auto-play; global talk shortcut ⌃⌥Space and its badge; faster
 sentence-by-sentence replies ("works and feels faster"); opening a file from their folder
-(`~/Desktop/Books/Textbooks`); the menu-bar icon appears.
+(`~/Desktop/Books/Textbooks`); the menu-bar icon appears; weather (3 Dec: asked about Canada, answered
+"Toronto" to "Which city?").
 
 **Built, committed, never reported on** (they said "commit it" or moved on):
 - reply shown in the floating badge, and clicking it to read a long reply
@@ -109,7 +110,8 @@ listed in its README.
 - Files: only plain files inside the chosen folder; never programs or scripts; links never followed out.
 - Never offer shut down, restart, sign out or sleeping the whole computer. Nothing sends messages or deletes
   things; add confirmation before any task that would.
-- STARK's only network request is Apple's song search. The 3D page is offline with a strict CSP.
+- STARK's only network requests are Apple's song search and Open-Meteo weather (the user approved it
+  on 3 December; ask before adding another). The 3D page is offline with a strict CSP.
 - If you edit `ModelResponder.instructions`, re-test against the real model.
 
 ## Gotchas learned the hard way

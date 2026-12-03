@@ -8,6 +8,8 @@ public protocol SystemControl: Sendable {
     func open(_ url: URL, using application: InstalledApplication?) async throws
     /// Fetches the results of Apple's song search.
     func songSearchResults(from url: URL) async throws -> Data
+    /// Fetches a place or a forecast from the weather service.
+    func weatherData(from url: URL) async throws -> Data
     /// If the user has switched it on, double-clicks this song in Music.
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt
     /// Presses a profile on Netflix's "Who's watching?" screen in the front browser.
@@ -37,6 +39,9 @@ public protocol SystemControl: Sendable {
 }
 
 extension SystemControl {
+    public func weatherData(from url: URL) async throws -> Data {
+        throw ActionError.failed("I can't check the weather here.")
+    }
     public func chosenFolderFiles() async throws -> [FileEntry]? { nil }
     public func openFile(_ entry: FileEntry) async throws {
         throw ActionError.failed("I can't open files.")
@@ -126,7 +131,46 @@ public struct ActionPerformer: Sendable {
             return try await system(request)
         case .openFile(let name):
             return try await openFile(named: name, explain: true) ?? "I couldn't open that file."
+        case .weather(let request):
+            return try await weather(request).text
         }
+    }
+
+    // MARK: - Weather
+
+    func weather(_ request: WeatherRequest) async throws -> WeatherAnswer {
+        try Task.checkCancellation()
+        guard request.day != .other else { return WeatherAnswer(text: WeatherWords.onlyTwoDays) }
+        guard let asked = request.place else {
+            return WeatherAnswer(text: WeatherWords.whichCity, asksForPlace: true)
+        }
+        let big = WeatherAnswer(text: WeatherWords.tooBig(asked), asksForPlace: true)
+        guard !WeatherPlaces.isTooBig(asked) else { return big }  // Nothing is sent.
+        guard let place = try await findPlace(asked) else {
+            return WeatherAnswer(text: WeatherWords.notFound(asked), asksForPlace: true)
+        }
+        guard !place.isCountry else { return big }
+        try Task.checkCancellation()
+        guard let url = OpenMeteo.forecastURL(for: place) else {
+            throw ActionError.failed("I couldn't make a weather request for that.")
+        }
+        let forecast = try OpenMeteo.forecast(from: await system.weatherData(from: url))
+        return WeatherAnswer(text: WeatherWords.report(forecast, in: place.spoken, day: request.day))
+    }
+
+    /// The first place the search offers. The reply names it in full.
+    private func findPlace(_ asked: String) async throws -> OpenMeteo.Place? {
+        for search in WeatherPlaces.searches(for: asked) {
+            try Task.checkCancellation()
+            guard let url = OpenMeteo.searchURL(search.name) else { continue }
+            let found = try OpenMeteo.places(from: await system.weatherData(from: url))
+            if let within = search.within {
+                if let match = found.first(where: { $0.isWithin(within) }) { return match }
+            } else if let first = found.first {
+                return first
+            }
+        }
+        return nil
     }
 
     // MARK: - The Mac itself

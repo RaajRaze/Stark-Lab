@@ -24,6 +24,8 @@ public enum AssistantAction: Equatable, Sendable {
     case system(SystemAction)
     /// Open a file from the one folder the user chose for this. Never anywhere else.
     case openFile(name: String)
+    /// Ask Open-Meteo for a city's weather today or tomorrow.
+    case weather(WeatherRequest)
 }
 
 public enum MusicAction: Equatable, Sendable {

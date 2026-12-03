@@ -28,6 +28,7 @@ public struct CommandResponder: AssistantResponder {
     private let installed: @Sendable () -> [InstalledApplication]
     private let routines: @Sendable () async -> [Routine]
     private let fallback: any AssistantResponder
+    private let cityQuestion = CityQuestion()
 
     /// `installed` is asked on every command, so new apps work straight away.
     public init(
@@ -48,6 +49,8 @@ public struct CommandResponder: AssistantResponder {
     private enum Route {
         case routine(Routine)
         case command(LocalCommand)
+        /// "Never mind", after being asked which city.
+        case dismissed
         case model
     }
 
@@ -56,14 +59,26 @@ public struct CommandResponder: AssistantResponder {
         // Saved names can't clash with built-in commands, so order is safe.
         if let routine = RoutineRules.match(latest.text, in: await routines()) { return .routine(routine) }
         if let command = parser.parse(latest.text) { return .command(command) }
+        // A bare city counts only as the very next thing the user says after being asked for one.
+        // What was asked is remembered here; replies are still never read.
+        if let previous = history.dropLast().last(where: { $0.role == .user }),
+           let day = await cityQuestion.day(answeredAfter: previous.id) {
+            if CityAnswer.isDismissal(latest.text) { return .dismissed }
+            if let request = CityAnswer.request(from: latest.text, day: day) {
+                return .command(.perform(.weather(request)))
+            }
+        }
         return .model
     }
 
     public func reply(to history: [ConversationMessage]) async throws -> String {
         switch await route(for: history) {
         case .routine(let routine): return try await run(routine)
+        case .command(.perform(.weather(let request))):
+            return try await weather(request, askedBy: history.last?.id)
         case .command(let command):
             return try await execute(command, in: ApplicationCatalog(applications: installed()))
+        case .dismissed: return "Okay."
         case .model: return try await fallback.reply(to: history)
         }
     }
@@ -93,6 +108,15 @@ public struct CommandResponder: AssistantResponder {
 
     public func prepare() async {
         await fallback.prepare()
+    }
+
+    private func weather(_ request: WeatherRequest, askedBy message: UUID?) async throws -> String {
+        guard let performer else { return "I can't carry out tasks right now." }
+        let answer = try await performer.weather(request)
+        if answer.asksForPlace, let message {
+            await cityQuestion.ask(after: message, day: request.day)
+        }
+        return answer.text
     }
 
     /// A reply that asks something back ("How long should the timer run?") or tells the user what
@@ -194,5 +218,19 @@ public struct CommandResponder: AssistantResponder {
     private static func notFound(_ name: String) -> String {
         "I couldn't find an app called “\(name)” on this Mac. "
             + "I can only open files from the folder you choose in the control window."
+    }
+}
+
+/// The one question a command can ask and take a short answer to: "Which city?"
+private actor CityQuestion {
+    private var pending: (message: UUID, day: WeatherDay)?
+
+    func ask(after message: UUID, day: WeatherDay) {
+        pending = (message, day)
+    }
+
+    /// The day being asked about, if the question followed that message.
+    func day(answeredAfter message: UUID) -> WeatherDay? {
+        pending?.message == message ? pending?.day : nil
     }
 }

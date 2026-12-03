@@ -24,6 +24,7 @@ struct ControlPanelView: View {
                 startupPanel
                 voicePanel
                 timersPanel
+                weatherPanel
                 clapPanel
                 autoPlayPanel
                 netflixPanel
@@ -234,6 +235,20 @@ struct ControlPanelView: View {
             note("Timers and alarms are kept while STARK is open and are remembered if you close it. "
                 + "If STARK is closed or the Mac is asleep when one is due, it goes off when you open "
                 + "or wake the Mac. Say “stop” to silence one that is ringing.")
+        }
+        .font(Theme.body(12))
+        .foregroundStyle(Theme.textPrimary)
+    }
+
+    private var weatherPanel: some View {
+        HUDPanel(title: "WEATHER") {
+            note("Say “what's the weather in Toronto” or “will it rain in Pune tomorrow”. STARK sends "
+                + "the city you name to Open-Meteo, which also sees your internet address. It never "
+                + "uses your Mac's location.")
+            if let credit = URL(string: OpenMeteo.credit) {
+                Link("Weather data by Open-Meteo.com (CC BY 4.0)", destination: credit)
+                    .font(Theme.body(11))
+            }
         }
         .font(Theme.body(12))
         .foregroundStyle(Theme.textPrimary)

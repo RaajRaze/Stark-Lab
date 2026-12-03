@@ -25,6 +25,7 @@ StarkLab (app: SwiftUI + AppKit)  ──depends on──▶  StarkLabCore (logic
 | `Automation/ActionPerformer` | Carries out a task and words the result |
 | `Automation/SongMatcher` | Chooses a track from what was asked for |
 | `Automation/AppleMusicCatalog` | Apple song search and safe Music links |
+| `Automation/Weather` | Weather phrasings, place names, Open-Meteo requests and wording |
 | `Automation/AutoPlay` | Which on-screen title to click, and reading playback state |
 | `Automation/NetflixProfile` | Recognising Netflix's profile screen and a profile on it |
 | `Automation/AutomationScript` | The fixed AppleScripts |
@@ -135,6 +136,11 @@ double clap is exactly two, with quiet before and after.
   to explain photosynthesis or electrolysis, and a three-sentence cap cut detailed
   answers short. The instructions now allow longer explanations and name only
   today's weather, today's news and current prices as needing the internet.
+- **Weather became a command (3 December 2026).** The instructions now name only news and
+  prices as needing the internet, and say to answer weather questions with "say weather in
+  and the city's name". Two runs on the real model: science explained, news and prices
+  declined, email refused. Weather phrasings that reach the model are answered unevenly
+  (sometimes just "check the weather"). One sum came out garbled in one run.
 - With the current wording, two runs of a short manual question set explained the
   science questions, declined weather and news, and claimed no actions. That's a
   small sample. Seen in those runs: one garbled sentence in an electrolysis answer,
@@ -388,6 +394,26 @@ When testing the editor, don't trust background automation typing into the
 `TextEditor`: it scrambled the text, while typing through `NSTextView.insertText`
 in a harness kept the text and cursor correct.
 
+## Weather
+
+Added 3 December 2026, after the user asked why STARK couldn't give the weather and chose
+Open-Meteo (free for non-commercial use, no key; terms read that day: 10,000 calls a day,
+logs kept 90 days, CC BY 4.0 credit required). It is a fixed command, so the model never
+makes up a forecast. Requests go only to `geocoding-api.open-meteo.com` (the city name) and
+`api.open-meteo.com` (its coordinates), over HTTPS with an ephemeral session.
+
+- No city, a country or a state: STARK asks which city and sends nothing. It never uses
+  Location Services. States are listed because the search finds small towns of the same name
+  ("California" gave one in Missouri, "Goa" gave Genoa).
+- `WeatherPlaces` also maps old and short names ("Bangalore" gave a town in Pakistan). The list
+  comes from trying names that day and is surely incomplete; the reply names the place in full.
+- The bare city that answers "Which city?" is accepted only as the user's very next message.
+  `CommandResponder` remembers which of the user's messages it asked after; it does not read the
+  reply, so the model saying the same words changes nothing.
+- Names from the service are cut to 60 characters with control characters removed.
+- The temperature phrasings need "in <city>" or "outside", so "the temperature of the sun"
+  still goes to the model.
+
 ## Music
 
 `musicFind` returns library tracks whose titles contain the text, `SongMatcher`
@@ -403,7 +429,7 @@ explicitly, so it can't go to a browser. The user presses Play.
 - The user first chose this over automatic playback, then asked to try auto-play
   (see below). They also didn't want the browser, used by the previous version.
   Before that, a `music://…/search` link showed no results in Music.
-- This is the only network request in STARK's own code. It uses an ephemeral
+- This and the weather are the only network requests in STARK's own code. It uses an ephemeral
   session and needs no key. Apple's archived Search API page states no price or
   rate limit, so don't assume either.
 - The link in the reply is untrusted: only an `https://music.apple.com` song or
@@ -485,6 +511,10 @@ Animation layers.
 
 ## Not yet verified
 
+- **Weather (added 3 December 2026).** Unit tested, and the parsing-to-reply path was run once
+  against the live service with 15 city names. In the running app the user reported that asking
+  about Canada and then answering "Toronto" worked. Not reported: tomorrow's forecast, "never
+  mind", the Control window panel, or being offline.
 - **Netflix profile choosing (added 2 December 2026).** The user confirmed it works in
   Chrome and Safari. Edge, Brave, Arc, Firefox and Opera are untested, as are profiles
   with a PIN.

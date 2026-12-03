@@ -7,10 +7,12 @@ answers from Apple's on-device model, clap-to-return, and commands that open
 installed apps and carry out a set of tasks. STARK LAB
 uses no API key. The app only allows speech to be recognised on your Mac.
 
-**What goes online:** STARK itself sends one thing: when you search Apple Music, or
+**What goes online:** STARK itself sends two things. When you search Apple Music, or
 ask for a song that isn't in your library, it sends the song name or search words,
 any artist you named, and your country to Apple's free song search
-(`itunes.apple.com`). Web searches, websites, maps and Shortcuts go online through
+(`itunes.apple.com`). When you ask about the weather, it sends the city you named, then
+that city's coordinates, to [Open-Meteo](https://open-meteo.com/), which also sees your
+internet address. Web searches, websites, maps and Shortcuts go online through
 your browser or other apps.
 
 ## Download and install
@@ -329,6 +331,20 @@ quiet and it closes by itself, with no "I didn't hear anything".
   wake the Mac, and STARK says how late it is. A Mac that is switched off can't wake you.
 - The **TIMERS AND ALARMS** panel in the control window lists what is running, with a CANCEL
   button for each. macOS asks once to allow notifications.
+
+## Weather
+
+- Say "what's the weather in Toronto", "will it rain in Pune tomorrow", "how hot is it in
+  Dubai" or "do I need an umbrella in London". You get the temperature now, the sky, today's
+  high and low and the chance of rain, in Celsius. For tomorrow you get the forecast.
+- With no city, or with a country or state, STARK asks which city. Just answer with its name,
+  or "never mind". It never uses your Mac's location.
+- The reply names the place it found in full ("London, Ontario, Canada"). If that's the wrong
+  one, say the country or state too: "weather in London England".
+- Only today and tomorrow. Other days get a reply saying so.
+- It needs the internet. Weather data is from [Open-Meteo.com](https://open-meteo.com/),
+  licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for
+  non-commercial use only.
 
 ## Opening files from one folder
 

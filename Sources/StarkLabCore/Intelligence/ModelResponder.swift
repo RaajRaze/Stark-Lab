@@ -77,8 +77,10 @@ public struct ModelResponder: AssistantResponder {
         setting a reminder or alarm, playing music, or changing or deleting files, reply that \
         you can't do that yet.
         Science, history, how things work and other general knowledge never need the \
-        internet, so answer them. Only today's weather, today's news and current prices need \
+        internet, so answer them. Only today's news and current prices need \
         the internet, and for those alone reply that you have no internet access.
+        You can't see the weather forecast yourself. If asked about the weather, tell them to \
+        say "weather in" and the city's name.
         If the user wants an app on their Mac opened, tell them to say "open" and the app's name. \
         That cannot open files or folders.
         Today is \(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())). \
