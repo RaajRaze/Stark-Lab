@@ -28,6 +28,7 @@ final class ListeningIndicator {
 
     private let session: AssistantSession
     private let signal: VoiceSignal
+    private let control: ControlPrompter
     private let model = Model()
     private var panel: NSPanel?
     private var wasRecording = false
@@ -45,9 +46,10 @@ final class ListeningIndicator {
     /// A long reply stays longer, so there is time to click it.
     private static let longLinger: Duration = .seconds(12)
 
-    init(session: AssistantSession, signal: VoiceSignal) {
+    init(session: AssistantSession, signal: VoiceSignal, control: ControlPrompter) {
         self.session = session
         self.signal = signal
+        self.control = control
     }
 
     func start() {
@@ -65,6 +67,7 @@ final class ListeningIndicator {
             _ = session.state
             _ = session.isRecording
             _ = session.messages.last?.text
+            _ = control.step
         } onChange: { [weak self] in
             // Runs just before the change lands; look again on the next turn.
             Task { @MainActor in
@@ -76,7 +79,9 @@ final class ListeningIndicator {
 
     private func update() {
         let recording = session.isRecording
-        let thinking = session.state == .thinking && !recording
+        // A control task shows its steps even while its first words are being said.
+        let operating = control.step != nil && !recording
+        let thinking = (session.state == .thinking && !recording) || operating
         let speaking = session.state == .speaking && !session.isPreviewing
         let inBackground = !NSApp.isActive
 
@@ -171,7 +176,7 @@ final class ListeningIndicator {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let view = ClickableHostingView(rootView: Badge(model: model, session: session, signal: signal))
+        let view = ClickableHostingView(rootView: Badge(model: model, session: session, signal: signal, control: control))
         view.onClick = { [weak self] in
             self?.hide()
             self?.onOpen?()
@@ -193,6 +198,7 @@ private struct Badge: View {
     let model: ListeningIndicator.Model
     let session: AssistantSession
     let signal: VoiceSignal
+    let control: ControlPrompter
 
     var body: some View {
         HStack(spacing: 14) {
@@ -243,7 +249,7 @@ private struct Badge: View {
                 ? (session.isFollowUp ? "Go ahead, or stay quiet to finish." : "Speak now. Press ⌃⌥Space to send.")
                 : "“\(session.liveTranscript)”"
         case .thinking:
-            "Working on it…"
+            control.step.map { "\($0)… ⌃⌥Space stops." } ?? "Working on it…"
         case .reply:
             model.reply
         }

@@ -72,20 +72,35 @@ public struct ChatGPTModel: LanguageModel {
         ])
     }
 
+    static func request(token: String, body: Data) throws -> URLRequest {
+        guard let url = URL(string: address) else {
+            throw LanguageModelError.unavailable("I couldn't make the ChatGPT request.")
+        }
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.httpBody = body
+        return request
+    }
+
+    /// A finished item of the reply, such as a request to use a tool.
+    static func outputItem(_ line: String) -> [String: Any]? {
+        guard line.hasPrefix("data:"),
+              let object = try? JSONSerialization.jsonObject(
+                with: Data(line.dropFirst(5).trimmingCharacters(in: .whitespaces).utf8)) as? [String: Any],
+              object["type"] as? String == "response.output_item.done" else { return nil }
+        return object["item"] as? [String: Any]
+    }
+
     public func stream(instructions: String, context: ConversationContext) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     let (token, model) = try await connection.credentials()
-                    guard let url = URL(string: Self.address) else {
-                        throw LanguageModelError.unavailable("I couldn't make the ChatGPT request.")
-                    }
-                    var request = URLRequest(url: url, timeoutInterval: 60)
-                    request.httpMethod = "POST"
-                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                    request.httpBody = try Self.body(model: model, instructions: instructions, context: context)
+                    let request = try Self.request(
+                        token: token, body: Self.body(model: model, instructions: instructions, context: context))
 
                     let (status, lines) = try await connection.send(request)
                     guard status == 200 else {

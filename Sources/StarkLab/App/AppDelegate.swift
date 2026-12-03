@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let loginItem = LoginItem()
     private let stageStyle = StageStyle()
     private let chatGPT = ChatGPTAccount()
+    private let controlPrompter = ControlPrompter()
     private var menuBarItem: MenuBarItem?
     private var timerAlerts: TimerAlerts?
     private let talkShortcut = GlobalTalkShortcut()
@@ -29,13 +30,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             routines: { [routineStore] in await routineStore.routines },
             fallback: SelectingResponder(
                 first: ModelResponder(model: AppleLanguageModel()),
-                second: ModelResponder(
-                    model: ChatGPTModel(connection: chatGPT),
-                    instructions: { ModelResponder.chatGPTInstructions(on: $0) },
-                    historyBudget: 24_000),
-                usesSecond: { [chatGPT] in await chatGPT.answersWithChatGPT })),
+                second: SelectingResponder(
+                    first: ModelResponder(
+                        model: ChatGPTModel(connection: chatGPT),
+                        instructions: { ModelResponder.chatGPTInstructions(on: $0) },
+                        historyBudget: 24_000),
+                    // Only with the control switch on is the model offered any way to act.
+                    second: ControlResponder(
+                        connection: chatGPT, mac: MacScreen(opener: WorkspaceApplicationOpener()),
+                        prompts: controlPrompter, installed: { ApplicationScanner.standard.scan() }),
+                    usesSecond: { [chatGPT] in await chatGPT.controlsMac }),
+                usesSecond: { [chatGPT] in await chatGPT.answersWithChatGPT }),
+            fallbackCanAct: { [chatGPT] in await chatGPT.canControlMac }),
         voice: speechOutput, input: speechInput)
-    private lazy var listeningIndicator = ListeningIndicator(session: session, signal: voiceSignal)
+    private lazy var listeningIndicator = ListeningIndicator(session: session, signal: voiceSignal, control: controlPrompter)
     private let intelligence = IntelligenceMonitor()
     private let monitor = SystemMonitor()
     private let displays = DisplayCoordinator()
@@ -95,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         timerStore.start()
         session.prepare()  // Loads the on-device model so the first answer isn't slow.
         // Helps speech recognition hear routine names.
-        speechInput.extraPhrases = { [routineStore, fileFolder] in routineStore.routines.map(\.name) + fileFolder.recognitionPhrases }
+        speechInput.extraPhrases = { [routineStore, fileFolder] in ["Raaj"] + routineStore.routines.map(\.name) + fileFolder.recognitionPhrases }
         fileFolder.refresh()  // So the file names are known to speech recognition from the start.
         menuBarItem = MenuBarItem(
             session: session, loginItem: loginItem,

@@ -188,7 +188,8 @@ such as Terminal and Passwords.
 - An unknown "open X and <task>" does nothing at all, rather than half of it.
 - Only the user's newest message can trigger an action. Replies, including the
   model's, are never parsed. Commands use fixed rules, not the model, because the
-  model has invented commands in testing.
+  model has invented commands in testing. **One agreed exception (3 December 2026):** with
+  "Let STARK control my Mac" on, ChatGPT can ask for steps; see "Controlling the Mac".
 - Replies claim success only after a step succeeds. Stop prevents a pending task
   and ends a running script, but can't undo one that has already acted.
 - macOS leaves Safari out of folder listings, so the scanner adds it explicitly.
@@ -419,10 +420,49 @@ Roamies or gg-framework, whose licences differ.
   commands. `SelectingResponder` picks it or the on-device model on each question; only the chosen
   one is warmed up. Errors are spoken plainly and there is no silent switch between them.
 - Only `auth.openai.com` and `api.openai.com`, HTTPS, ephemeral session, redirects refused.
-- **Controlling the Mac is not built.** If it is, it changes the rule that only the user's words
-  can trigger an action, so agree the limits first (proposed: a switch that is off by default,
-  confirmation before sending, deleting or overwriting, never passwords or payments, no shell
-  commands at first, Stop always works).
+
+## Controlling the Mac
+
+Added 3 December 2026 (part A), with limits the user agreed. Off by default, and only with
+ChatGPT answering on. `ControlResponder` offers six function tools (look, open_app,
+open_website, click, type_text, press_key) and runs one step at a time. Fixed commands are
+still matched first and never reach it, with one exception: an "open X and Y" where X isn't an
+app or Y isn't a task commands know is passed on (the user hit this with "open Wikipedia and
+search for black holes", which only said there was no app called Wikipedia). Only the user's
+newest message starts a task.
+
+**The limits are in code (`ControlRules`), not in the model's instructions**, because screen
+content can try to mislead the model (prompt injection). That risk is reduced, not removed.
+
+- Closed apps are not even read: STARK itself, terminals, script and code editors, Shortcuts,
+  AI assistants, password managers, Keychain, System Settings and similar. It's a list of
+  bundle identifiers, so an app not on it is open. Add to it when in doubt.
+- A click asks first if the name has a risky word (send, delete, pay, post, replace and so on),
+  is empty, or is in a dialog and isn't Cancel or Close. A misleading name gets through.
+- Never types into password fields or fields named like codes or card details, or a run of
+  13 or more digits. Typing over a selection asks.
+- Return asks everywhere except a TextEdit or Notes text area, showing the field's text. Save
+  asks. There is no delete, close or quit key. A website the user didn't name asks, and only a
+  plain domain can be opened.
+- The question is a floating panel with Cancel and Allow that takes no focus; no answer in 60 s,
+  Stop, or Cancel ends the task. The front app is checked again after the answer, and the
+  element is re-read before it is pressed.
+- **What gets listed (after the user's first Netflix try, 3 December 2026):** 87 s, and Resume
+  was never pressed although it was on screen from 29 s. Likely cause, not proven: only the first
+  180 items in page order were listed, and the pop-up came last. Now the whole window is
+  gathered, then a pop-up's items, then visible ones are listed (`ScreenOrder`). Earlier screen
+  listings are dropped from later requests. Only alert dialogs make every click ask.
+- **Second try, same request:** it played in 21 s (user's report). The log showed 344 items of
+  interest with the pop-up open, 122 of them in the pop-up, so the old first-180 listing would
+  likely have dropped all of them. Reading a window took under 0.15 s and a click 0.6 s; most
+  of the time was ChatGPT's replies, 1.2 to 2.4 s each over about ten steps.
+- Timings and counts are logged (`subsystem == "com.starklab.assistant" && category == "control"`),
+  never screen contents, typed text or the request.
+- 25 steps and 120 s of working time at most. Stop (⌘., ⌃⌥Space, the menu) cancels.
+- `MacScreen` uses Accessibility only: `AXPress`, focus, and inserting text into the selection.
+  No mouse movement, no synthetic typing, no screenshots (part B), no shell commands (stage 3).
+- "Done" in a reply is the model's word. It is told to look again and to say when it can't
+  confirm, but the app does not check.
 
 ## Weather
 
@@ -541,6 +581,11 @@ Animation layers.
 
 ## Not yet verified
 
+- **Controlling the Mac (added 3 December 2026).** The rules and the step loop are unit tested
+  with a fake Mac and a scripted model. In the running app the user reported that writing a note
+  into TextEdit worked, that saving asked first (and Cancel stopped it), and that it stayed out
+  of Terminal. Not reported: clicking buttons in other apps, browsers, stopping mid-task with
+  ⌃⌥Space, the badge steps, long tasks, or any other closed app.
 - **ChatGPT answers (added 3 December 2026).** Unit tested with fake replies and a throwaway
   signing key, and the callback listener was run with local requests. In the running app the user
   reported that signing in (ChatGPT Go plan) and a first answer worked. Not reported: renewing the

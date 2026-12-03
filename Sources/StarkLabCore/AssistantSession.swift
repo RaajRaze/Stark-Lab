@@ -99,7 +99,7 @@ public final class AssistantSession {
                 try Task.checkCancellation()
                 let heard = try await input.listen { partial in
                     guard let self, self.isRecording else { return }
-                    self.liveTranscript = partial
+                    self.liveTranscript = NameSpelling.correct(partial)
                     // Someone is speaking, so the time limit no longer applies.
                     if !partial.isEmpty { self.stopFollowUpTimer() }
                 }
@@ -156,7 +156,7 @@ public final class AssistantSession {
     /// `spoken` is true when the words came from the microphone, which is what makes
     /// a follow-up possible afterwards.
     private func submit(_ rawText: String, spoken: Bool) -> Bool {
-        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = NameSpelling.correct(rawText.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !text.isEmpty else { return false }
 
         cancelExchange()

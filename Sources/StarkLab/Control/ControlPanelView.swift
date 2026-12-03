@@ -263,6 +263,14 @@ struct ControlPanelView: View {
                 note(chatGPT.answersWithChatGPT
                     ? "Using your ChatGPT plan. Questions and recent conversation go to OpenAI. Commands such as timers still work on this Mac."
                     : "Off. Questions are answered on this Mac.")
+                if chatGPT.answersWithChatGPT {
+                    Toggle("Let STARK control my Mac", isOn: $chatGPT.controlsMac)
+                        .toggleStyle(.switch)
+                        .tint(Theme.warning)
+                    note(chatGPT.controlsMac
+                        ? "On. When you ask for something done, what's in the front window goes to OpenAI. STARK asks before sending, deleting or replacing, and never types passwords or payments. ⌃⌥Space or Stop ends a task. Needs Accessibility permission."
+                        : "Off. ChatGPT only answers.")
+                }
                 if chatGPT.showsWelcome {
                     note("You're using your ChatGPT plan. Answers in STARK LAB use it, and you can manage that in your ChatGPT settings.")
                     Button("GOT IT") { chatGPT.dismissWelcome() }

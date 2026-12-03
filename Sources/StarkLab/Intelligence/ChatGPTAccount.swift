@@ -17,6 +17,7 @@ final class ChatGPTAccount {
     private static let modelKey = "chatGPTModel"
     private static let hostKey = "chatGPTHostID"
     private static let welcomeKey = "chatGPTWelcomed"
+    private static let controlKey = "chatGPTControlsMac"
     private static let signInWait: Duration = .seconds(180)
 
     private(set) var phase = Phase.signedOut
@@ -30,6 +31,13 @@ final class ChatGPTAccount {
         didSet { UserDefaults.standard.set(answersWithChatGPT, forKey: Self.useKey) }
     }
 
+    /// Whether ChatGPT may operate the Mac. Off unless the user turns it on.
+    var controlsMac: Bool {
+        didSet { UserDefaults.standard.set(controlsMac, forKey: Self.controlKey) }
+    }
+
+    var canControlMac: Bool { answersWithChatGPT && controlsMac }
+
     var selectedModel: String {
         didSet { UserDefaults.standard.set(selectedModel, forKey: Self.modelKey) }
     }
@@ -40,6 +48,7 @@ final class ChatGPTAccount {
 
     init() {
         answersWithChatGPT = UserDefaults.standard.bool(forKey: Self.useKey)
+        controlsMac = UserDefaults.standard.bool(forKey: Self.controlKey)
         selectedModel = UserDefaults.standard.string(forKey: Self.modelKey) ?? ""
         credential = Keychain.read().flatMap { try? JSONDecoder().decode(ChatGPTCredential.self, from: $0) }
         showCurrent()
@@ -165,6 +174,7 @@ final class ChatGPTAccount {
     func signOut() {
         guard let current = credential else { return }
         answersWithChatGPT = false
+        controlsMac = false
         showsWelcome = false
         models = []
         problem = nil

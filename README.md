@@ -78,6 +78,9 @@ afterwards.
 Without a signing certificate, macOS may ask for permission again after the app
 changes. See [Keeping permissions across rebuilds](#keeping-permissions-across-rebuilds).
 
+"Raj" is always written "Raaj", spoken or typed, because speech recognition uses the more common
+spelling.
+
 ## Routines
 
 A routine runs several commands when you say its name. In the control window's
@@ -348,7 +351,25 @@ CHATGPT**, sign in in your browser and allow STARK LAB to use your plan. No API 
   your Keychain. **SIGN OUT** removes it; you can also disconnect STARK LAB in ChatGPT's settings.
 - It uses your plan's allowance; **Manage usage** opens ChatGPT's usage settings. It needs the
   internet. OpenAI calls this a preview, so it can change.
-- ChatGPT only answers. It can't operate the Mac.
+- ChatGPT only answers, unless you also turn on **Let STARK control my Mac** (below).
+
+### Letting it control your Mac (off by default)
+
+Under **AI ANSWERS**, switch on **Let STARK control my Mac** and allow Accessibility. Then ask for
+something done, such as "in TextEdit, write a short thank-you note" or "open Wikipedia and search
+for black holes". STARK's fixed commands still come first; an "open X and do Y" that they can't
+do is passed to ChatGPT. It opens apps, reads the
+front window, clicks, types and presses a few keys, one step at a time. The floating badge shows
+each step.
+
+- It asks with **Allow** and **Cancel** before sending, deleting, paying, posting, replacing or
+  saving, before most uses of Return, and before pressing anything without a clear name.
+- It won't read or use terminals, code editors, Shortcuts, System Settings, password managers,
+  other AI assistants or STARK itself, and never types passwords or payment details.
+- **Stop it:** ⌃⌥Space from any app, ⌘. in STARK, or Cancel on a question.
+- **Privacy:** during a task the text in the front window goes to OpenAI.
+- **Be careful:** a web page or email can contain text meant to trick the AI. The limits reduce
+  what that can do but can't rule it out, and it can simply get things wrong. Watch it.
 
 ## Weather
 

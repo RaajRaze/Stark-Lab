@@ -28,6 +28,7 @@ public struct CommandResponder: AssistantResponder {
     private let installed: @Sendable () -> [InstalledApplication]
     private let routines: @Sendable () async -> [Routine]
     private let fallback: any AssistantResponder
+    private let fallbackCanAct: @Sendable () async -> Bool
     private let cityQuestion = CityQuestion()
 
     /// `installed` is asked on every command, so new apps work straight away.
@@ -36,13 +37,15 @@ public struct CommandResponder: AssistantResponder {
         performer: ActionPerformer? = nil,
         installed: @escaping @Sendable () -> [InstalledApplication],
         routines: @escaping @Sendable () async -> [Routine] = { [] },
-        fallback: any AssistantResponder = OfflineResponder()
+        fallback: any AssistantResponder = OfflineResponder(),
+        fallbackCanAct: @escaping @Sendable () async -> Bool = { false }
     ) {
         self.opener = opener
         self.performer = performer
         self.installed = installed
         self.routines = routines
         self.fallback = fallback
+        self.fallbackCanAct = fallbackCanAct
     }
 
     /// How a message will be answered.
@@ -58,7 +61,12 @@ public struct CommandResponder: AssistantResponder {
         guard let latest = history.last, latest.role == .user else { return .model }
         // Saved names can't clash with built-in commands, so order is safe.
         if let routine = RoutineRules.match(latest.text, in: await routines()) { return .routine(routine) }
-        if let command = parser.parse(latest.text) { return .command(command) }
+        if let command = parser.parse(latest.text) {
+            // "Open Wikipedia and search for owls": if commands can't do the whole of it and the
+            // fallback is able to operate the Mac, it gets the sentence. Nothing has been done yet.
+            if isBeyondCommands(command), await fallbackCanAct() { return .model }
+            return .command(command)
+        }
         // A bare city counts only as the very next thing the user says after being asked for one.
         // What was asked is remembered here; replies are still never read.
         if let previous = history.dropLast().last(where: { $0.role == .user }),
@@ -69,6 +77,19 @@ public struct CommandResponder: AssistantResponder {
             }
         }
         return .model
+    }
+
+    /// An "open X and Y" where X isn't an app, or Y isn't something commands can do in it.
+    private func isBeyondCommands(_ command: LocalCommand) -> Bool {
+        guard case .openAndDo(let wholeNames, let app, _, let action) = command else { return false }
+        let catalog = ApplicationCatalog(applications: installed())
+        // "and" may be part of one app's name.
+        if wholeNames.contains(where: { catalog.match($0) != .notFound }) { return false }
+        switch catalog.match(app) {
+        case .notFound: return true
+        case .ambiguous: return false
+        case .found: return action == nil
+        }
     }
 
     public func reply(to history: [ConversationMessage]) async throws -> String {

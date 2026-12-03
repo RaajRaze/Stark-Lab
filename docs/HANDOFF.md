@@ -69,7 +69,8 @@ GitHub Desktop and pushes again. GitHub Actions builds and publishes. The public
 3 Dec; their profile is "Raaj"); Music auto-play; global talk shortcut ⌃⌥Space and its badge; faster
 sentence-by-sentence replies ("works and feels faster"); opening a file from their folder
 (`~/Desktop/Books/Textbooks`); the menu-bar icon appears; weather (3 Dec: asked about Canada, answered
-"Toronto" to "Which city?"); signing in with ChatGPT (Go plan) and a first answer.
+"Toronto" to "Which city?"); signing in with ChatGPT (Go plan) and a first answer; control of the Mac (writing in TextEdit, being
+asked before saving, refusing Terminal, playing a show on Netflix in Safari).
 
 **Built, committed, never reported on** (they said "commit it" or moved on):
 - reply shown in the floating badge, and clicking it to read a long reply
@@ -103,7 +104,8 @@ listed in its README.
 
 ## Rules to keep (details in ARCHITECTURE.md)
 
-- Only the user's newest message can trigger an action. Model replies are never parsed.
+- Only the user's newest message can trigger an action. Model replies are never parsed. Agreed exception: with
+  "Let STARK control my Mac" on (default off), ChatGPT asks for steps that `ControlRules` check (see ARCHITECTURE).
 - Commands use fixed rules, not the model. A sentence must *begin* with a command.
 - AppleScript and PowerShell are fixed text; user words never go into a script or shell.
 - Replies claim success only after it is confirmed (read back where possible).
