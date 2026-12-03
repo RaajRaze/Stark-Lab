@@ -157,12 +157,28 @@ public struct ActionPerformer: Sendable {
             return WeatherAnswer(text: WeatherWords.notFound(asked), asksForPlace: true)
         }
         guard !place.isCountry else { return big }
+        let forecast = try await forecast(for: place)
+        // A named hour gets that hour's forecast rather than the day's report.
+        let text = request.hour.map {
+            WeatherWords.answer(.summary, hour: $0, from: forecast, in: place.spoken, day: request.day)
+        } ?? WeatherWords.report(forecast, in: place.spoken, day: request.day)
+        return WeatherAnswer(text: text, place: place)
+    }
+
+    /// A further question about a city already found. The forecast is fetched afresh.
+    func weather(
+        _ topic: WeatherFollowUp.Topic, hour: Int?, in place: OpenMeteo.Place, day: WeatherDay
+    ) async throws -> String {
+        let forecast = try await forecast(for: place)
+        return WeatherWords.answer(topic, hour: hour, from: forecast, in: place.name, day: day)
+    }
+
+    private func forecast(for place: OpenMeteo.Place) async throws -> OpenMeteo.Forecast {
         try Task.checkCancellation()
         guard let url = OpenMeteo.forecastURL(for: place) else {
             throw ActionError.failed("I couldn't make a weather request for that.")
         }
-        let forecast = try OpenMeteo.forecast(from: await system.weatherData(from: url))
-        return WeatherAnswer(text: WeatherWords.report(forecast, in: place.spoken, day: request.day))
+        return try OpenMeteo.forecast(from: await system.weatherData(from: url))
     }
 
     /// The first place the search offers. The reply names it in full.

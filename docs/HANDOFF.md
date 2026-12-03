@@ -111,6 +111,8 @@ listed in its README.
   a control task is not filtered. Added 3 December; basic routes confirmed by the user in the app.
 - Typing in a control task may fall back to setting a one-line box's value, then to key presses checked against
   the focused field. The user agreed this relaxation on 3 December. Setting the value worked on Wikipedia in Safari; key presses never run.
+- Straight after a weather answer, further weather questions go to Open-Meteo (`WeatherFollowUp`), until
+  something else is asked.
 - Commands use fixed rules, not the model. A sentence must *begin* with a command.
 - AppleScript and PowerShell are fixed text; user words never go into a script or shell.
 - Replies claim success only after it is confirmed (read back where possible).

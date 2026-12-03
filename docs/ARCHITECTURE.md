@@ -530,6 +530,14 @@ makes up a forecast. Requests go only to `geocoding-api.open-meteo.com` (the cit
 - Names from the service are cut to 60 characters with control characters removed.
 - The temperature phrasings need "in <city>" or "outside", so "the temperature of the sun"
   still goes to the model.
+- **Further questions (3 December 2026, the user asked for it):** `WeatherFollowUp` and a
+  `WeatherChain` in `CommandResponder`. It applies only to the user's very next message after a
+  weather answer, and keeps the city, day and topic. A sentence counts only if every word is a
+  weather word (besides a city, day or hour), so anything else falls through to the models and
+  ends the chain. Each question fetches the forecast again; the city isn't searched again. Other
+  commands still come first. The request now also asks for hourly temperature, rain chance and
+  sky, and current humidity, wind and "feels like", sunrise, sunset and UV: same host, and still
+  only coordinates are sent. Replies are never read.
 
 ## Music
 
@@ -639,6 +647,10 @@ Animation layers.
   Never run: the key-press fallback. On sites whose scripts track the box, a set value may show
   while the site ignores it, giving a false "Typed". Some earlier failed tries returned at once,
   so no text was sent; that didn't recur and is unexplained (the log now says why if it does).
+- **Weather follow-ups and named times (added 3 December 2026).** Unit tested, and one scripted
+  conversation was run against the live service. The user reported that a time in the question,
+  low time, rain, "and today", a second city and then an unrelated question all worked in the app.
+  Not reported: humidity, wind, "feels like", sunrise, sunset or UV in the app, or by voice.
 - **Netflix play command (added 3 December 2026).** The user reported that "open Netflix and play
   The Middle" played in under 7 s in Safari. Not reported: other titles, a title not on Netflix,
   Chrome or another browser, the "who's watching" screen, or a film with no pop-up.

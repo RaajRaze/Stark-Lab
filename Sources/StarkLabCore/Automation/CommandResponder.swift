@@ -30,6 +30,7 @@ public struct CommandResponder: AssistantResponder {
     private let fallback: any AssistantResponder
     private let fallbackCanAct: @Sendable () async -> Bool
     private let cityQuestion = CityQuestion()
+    private let weatherChain = WeatherChain()
 
     /// `installed` is asked on every command, so new apps work straight away.
     public init(
@@ -52,6 +53,8 @@ public struct CommandResponder: AssistantResponder {
     private enum Route {
         case routine(Routine)
         case command(LocalCommand)
+        /// A further question about the weather just reported.
+        case weatherFollowUp(WeatherFollowUp, WeatherChain.Subject)
         /// "Never mind", after being asked which city.
         case dismissed
         case model
@@ -61,7 +64,15 @@ public struct CommandResponder: AssistantResponder {
         guard let latest = history.last, latest.role == .user else { return .model }
         // Saved names can't clash with built-in commands, so order is safe.
         if let routine = RoutineRules.match(latest.text, in: await routines()) { return .routine(routine) }
-        if let command = parser.parse(latest.text) {
+        let command = parser.parse(latest.text)
+        let previousID = history.dropLast().last(where: { $0.role == .user })?.id
+        // Straight after a weather answer, a further weather question stays with the weather
+        // service. Anything else ends that.
+        if let previousID, let subject = await weatherChain.subject(answeredAfter: previousID),
+           let followUp = Self.followUp(to: latest.text, parsedAs: command) {
+            return .weatherFollowUp(followUp, subject)
+        }
+        if let command {
             // "Open Wikipedia and search for owls": if commands can't do the whole of it and the
             // fallback is able to operate the Mac, it gets the sentence. Nothing has been done yet.
             if isBeyondCommands(command), await fallbackCanAct() { return .model }
@@ -70,13 +81,31 @@ public struct CommandResponder: AssistantResponder {
         // A bare city counts only as the very next thing the user says after being asked for one.
         // What was asked is remembered here; replies are still never read.
         if let previous = history.dropLast().last(where: { $0.role == .user }),
-           let day = await cityQuestion.day(answeredAfter: previous.id) {
+           let asked = await cityQuestion.asked(answeredAfter: previous.id) {
             if CityAnswer.isDismissal(latest.text) { return .dismissed }
-            if let request = CityAnswer.request(from: latest.text, day: day) {
+            if let request = CityAnswer.request(from: latest.text, day: asked.day, hour: asked.hour) {
                 return .command(.perform(.weather(request)))
             }
         }
         return .model
+    }
+
+    /// Fixed commands still come first. A weather command naming a city is simply a new
+    /// question; one without, such as "will it rain", is about the city just asked about.
+    private static func followUp(to text: String, parsedAs command: LocalCommand?) -> WeatherFollowUp? {
+        let followUp = WeatherFollowUp.parse(text)
+        switch command {
+        case nil:
+            return followUp
+        case .perform(.weather(let request)):
+            // "Is it raining at 5 pm" must not be read as a city called "5 pm".
+            if let followUp, followUp.place == nil, followUp.hour != nil || request.place == nil {
+                return followUp
+            }
+            return nil
+        default:
+            return nil
+        }
     }
 
     /// An "open X and Y" where X isn't an app, or Y isn't something commands can do in it.
@@ -97,6 +126,8 @@ public struct CommandResponder: AssistantResponder {
         case .routine(let routine): return try await run(routine)
         case .command(.perform(.weather(let request))):
             return try await weather(request, askedBy: history.last?.id)
+        case .weatherFollowUp(let followUp, let subject):
+            return try await weather(followUp, about: subject, askedBy: history.last?.id)
         case .command(let command):
             return try await execute(command, in: ApplicationCatalog(applications: installed()))
         case .dismissed: return "Okay."
@@ -135,9 +166,42 @@ public struct CommandResponder: AssistantResponder {
         guard let performer else { return "I can't carry out tasks right now." }
         let answer = try await performer.weather(request)
         if answer.asksForPlace, let message {
-            await cityQuestion.ask(after: message, day: request.day)
+            await cityQuestion.ask(after: message, day: request.day, hour: request.hour)
+        }
+        if let place = answer.place, let message {
+            await weatherChain.remember(.init(place: place, day: request.day, topic: .summary), after: message)
         }
         return answer.text
+    }
+
+    private func weather(
+        _ followUp: WeatherFollowUp, about subject: WeatherChain.Subject, askedBy message: UUID?
+    ) async throws -> String {
+        guard let performer, let message else { return "I can't carry out tasks right now." }
+        let day = followUp.day ?? subject.day
+        // An hour is about that hour only; the next question goes back to the topic before it.
+        let topic = followUp.topic ?? subject.topic
+        var next = WeatherChain.Subject(place: subject.place, day: subject.day, topic: topic)
+        // Remembered before fetching, so a failed fetch can be asked again.
+        await weatherChain.remember(next, after: message)
+        guard day != .other else { return WeatherWords.onlyTwoDays }
+        next.day = day
+        await weatherChain.remember(next, after: message)
+
+        if let city = followUp.place {
+            let answer = try await performer.weather(WeatherRequest(place: city, day: day))
+            if answer.asksForPlace { await cityQuestion.ask(after: message, day: day) }
+            guard let place = answer.place else { return answer.text }
+            next.place = place
+            // "What about Pune?" asks for Pune's weather; a named topic asks for just that.
+            if (followUp.topic ?? .summary) == .summary && followUp.hour == nil {
+                next.topic = .summary
+                await weatherChain.remember(next, after: message)
+                return answer.text
+            }
+            await weatherChain.remember(next, after: message)
+        }
+        return try await performer.weather(topic, hour: followUp.hour, in: next.place, day: day)
     }
 
     /// A reply that asks something back ("How long should the timer run?") or tells the user what
@@ -242,16 +306,36 @@ public struct CommandResponder: AssistantResponder {
     }
 }
 
-/// The one question a command can ask and take a short answer to: "Which city?"
-private actor CityQuestion {
-    private var pending: (message: UUID, day: WeatherDay)?
-
-    func ask(after message: UUID, day: WeatherDay) {
-        pending = (message, day)
+/// What the latest weather answer was about, and which message it answered. A further
+/// question counts only if that message is the one just before it. Replies are never read.
+private actor WeatherChain {
+    struct Subject: Sendable {
+        var place: OpenMeteo.Place
+        var day: WeatherDay
+        var topic: WeatherFollowUp.Topic
     }
 
-    /// The day being asked about, if the question followed that message.
-    func day(answeredAfter message: UUID) -> WeatherDay? {
-        pending?.message == message ? pending?.day : nil
+    private var latest: (message: UUID, subject: Subject)?
+
+    func remember(_ subject: Subject, after message: UUID) {
+        latest = (message, subject)
+    }
+
+    func subject(answeredAfter message: UUID) -> Subject? {
+        latest?.message == message ? latest?.subject : nil
+    }
+}
+
+/// The one question a command can ask and take a short answer to: "Which city?"
+private actor CityQuestion {
+    private var pending: (message: UUID, day: WeatherDay, hour: Int?)?
+
+    func ask(after message: UUID, day: WeatherDay, hour: Int? = nil) {
+        pending = (message, day, hour)
+    }
+
+    /// The day and hour being asked about, if the question followed that message.
+    func asked(answeredAfter message: UUID) -> (day: WeatherDay, hour: Int?)? {
+        pending.flatMap { $0.message == message ? ($0.day, $0.hour) : nil }
     }
 }

@@ -416,11 +416,20 @@ each step.
 - Say "what's the weather in Toronto", "will it rain in Pune tomorrow", "how hot is it in
   Dubai" or "do I need an umbrella in London". You get the temperature now, the sky, today's
   high and low and the chance of rain, in Celsius. For tomorrow you get the forecast.
+- Name a time for that hour's forecast: "weather in Kharghar tomorrow at 8 AM".
 - With no city, or with a country or state, STARK asks which city. Just answer with its name,
   or "never mind". It never uses your Mac's location.
 - The reply names the place it found in full ("London, Ontario, Canada"). If that's the wrong
   one, say the country or state too: "weather in London England".
 - Only today and tomorrow. Other days get a reply saying so.
+- **Keep asking:** straight after a weather answer, "what time is the low?", "will it rain?",
+  "how humid is it?", "the wind?", "feels like?", "sunrise", "sunset", "UV index", "at 5 pm",
+  "and tomorrow?" or "what about Pune?" stay with the weather. Each fetches a fresh forecast.
+  Any other question ends this and is answered as usual. Humidity, wind and "feels like" are for
+  right now only. Times are forecasts, in the city's own time. "And tomorrow?" keeps what you
+  were asking about; "what about Pune?" gives Pune's full report. Say a new city's name clearly:
+  if it's heard without a capital letter, "what about pune" isn't taken as a city, but "weather
+  in Pune" always works.
 - It needs the internet. Weather data is from [Open-Meteo.com](https://open-meteo.com/),
   licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for
   non-commercial use only.

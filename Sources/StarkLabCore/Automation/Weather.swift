@@ -11,10 +11,13 @@ public struct WeatherRequest: Equatable, Sendable {
     /// Nil if no city was named, so STARK must ask. It never uses the Mac's location.
     public let place: String?
     public let day: WeatherDay
+    /// An hour of the day, 0 to 23, if one was named.
+    public let hour: Int?
 
-    public init(place: String?, day: WeatherDay = .today) {
+    public init(place: String?, day: WeatherDay = .today, hour: Int? = nil) {
         self.place = place
         self.day = day
+        self.hour = hour
     }
 }
 
@@ -23,6 +26,8 @@ struct WeatherAnswer: Equatable, Sendable {
     let text: String
     /// True if the reply asks which city, so a bare city name may come next.
     var asksForPlace = false
+    /// The city that was reported on, which further questions are about.
+    var place: OpenMeteo.Place?
 }
 
 // MARK: - Understanding the question
@@ -99,6 +104,8 @@ extension ActionParser {
             "gonna be like", "gonna be",
         ])
         var saidOutside = false
+        let hour: Int?
+        (remaining, hour) = Self.takingClockTime(from: remaining)
 
         // Take out the time, wherever it was said.
         var changed = true
@@ -134,15 +141,47 @@ extension ActionParser {
         if remaining.isEmpty || remaining.isAny(of: Self.here) {
             // "Is it cold" alone isn't clearly a question about the weather.
             if needsPlaceWord && !saidOutside { return nil }
-            return .weather(WeatherRequest(place: nil, day: day))
+            return .weather(WeatherRequest(place: nil, day: day, hour: hour))
         }
 
         let prepositions = needsPlaceWord ? ["in"] : ["in", "for", "at", "of", "over"]
         guard var place = remaining.after(prepositions) else { return nil }
         place = place.removingOpenings(["the city of", "the town of", "city of", "town of"])
-        if place.isAny(of: Self.here) { return .weather(WeatherRequest(place: nil, day: day)) }
+        if place.isAny(of: Self.here) { return .weather(WeatherRequest(place: nil, day: day, hour: hour)) }
         guard WeatherPlaces.looksLikeAPlace(place, longest: needsPlaceWord ? 3 : 5) else { return nil }
-        return .weather(WeatherRequest(place: place.text, day: day))
+        return .weather(WeatherRequest(place: place.text, day: day, hour: hour))
+    }
+
+    /// Takes a time such as "at 8 AM" or "at 8 in the evening" out of the sentence, wherever it
+    /// is, so that it isn't read as part of the city's name.
+    private static func takingClockTime(from words: Words) -> (Words, Int?) {
+        var padded = " \(words.phrase) "
+        var original = words.original
+        func remove(_ phrase: String) {
+            guard let found = padded.range(of: " \(phrase) ") else { return }
+            let before = padded[..<found.lowerBound].split(separator: " ").count
+            original.removeSubrange(before..<min(before + phrase.split(separator: " ").count, original.count))
+            padded.replaceSubrange(found, with: " ")
+        }
+
+        var hour: Int
+        if let (found, phrase) = WeatherFollowUp.clockTime(in: padded) {
+            hour = found
+            remove(phrase)
+        } else if let named = [("at noon", 12), ("at midday", 12), ("at midnight", 0)]
+            .first(where: { padded.contains(" \($0.0) ") }) {
+            hour = named.1
+            remove(named.0)
+        } else {
+            return (words, nil)
+        }
+        // "8 in the evening" is 20:00.
+        for part in ["in the morning", "in the afternoon", "in the evening", "at night"]
+        where padded.contains(" \(part) ") {
+            if part != "in the morning" && hour < 12 { hour += 12 }
+            remove(part)
+        }
+        return (Words(original.joined(separator: " ")), hour)
     }
 
     private static func longest(_ openings: [String], startingWith words: Words) -> String? {
@@ -186,7 +225,7 @@ enum CityAnswer {
         words(text).isAny(of: dismissals)
     }
 
-    static func request(from text: String, day: WeatherDay) -> WeatherRequest? {
+    static func request(from text: String, day: WeatherDay, hour: Int? = nil) -> WeatherRequest? {
         var day = day
         var place = words(text).removingRepeatedStart().removingOpenings([
             "in", "for", "at", "how about", "what about", "try", "it's", "its", "i mean", "um", "uh",
@@ -196,7 +235,7 @@ enum CityAnswer {
         if let before = place.before(["today", "for today", "right now", "right"]) { place = before; day = .today }
         guard let first = place.lower.first, !notAPlace.contains(first),
               WeatherPlaces.looksLikeAPlace(place, longest: 4) else { return nil }
-        return WeatherRequest(place: place.text, day: day)
+        return WeatherRequest(place: place.text, day: day, hour: hour)
     }
 
     private static func words(_ text: String) -> Words {
@@ -304,7 +343,7 @@ public enum OpenMeteo {
     public static let hosts: Set<String> = ["geocoding-api.open-meteo.com", "api.open-meteo.com"]
     public static let credit = "https://open-meteo.com/"
 
-    struct Place: Equatable {
+    struct Place: Equatable, Sendable {
         let name: String
         let region: String?
         let country: String?
@@ -335,11 +374,28 @@ public enum OpenMeteo {
             let high: Double
             let low: Double
             let rainChance: Int?
+            /// Times are the city's own, as "06:52".
+            var sunrise: String? = nil
+            var sunset: String? = nil
+            var uv: Double? = nil
+            var hours: [Hour] = []
+        }
+        struct Hour: Equatable {
+            let hour: Int
+            let temperature: Double
+            let rainChance: Int?
+            let code: Int?
         }
         let temperature: Double
         let code: Int?
         /// Today, then tomorrow, in the city's own time zone.
         let days: [Day]
+        var feelsLike: Double? = nil
+        var humidity: Int? = nil
+        /// Kilometres an hour.
+        var wind: Double? = nil
+        /// The hour in the city when this was fetched.
+        var hourNow: Int? = nil
     }
 
     static func searchURL(_ name: String) -> URL? {
@@ -352,8 +408,10 @@ public enum OpenMeteo {
         WebAddress.link("https://api.open-meteo.com/v1/forecast", [
             ("latitude", String(format: "%.4f", place.latitude)),
             ("longitude", String(format: "%.4f", place.longitude)),
-            ("current", "temperature_2m,weather_code"),
-            ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
+            ("current", "temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m"),
+            ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+                + "sunrise,sunset,uv_index_max"),
+            ("hourly", "temperature_2m,precipitation_probability,weather_code"),
             ("forecast_days", "2"), ("timezone", "auto"),
         ])
     }
@@ -398,32 +456,80 @@ public enum OpenMeteo {
             struct Current: Decodable {
                 let temperature_2m: Double
                 let weather_code: Int?
+                let time: String?
+                let apparent_temperature: Double?
+                let relative_humidity_2m: Int?
+                let wind_speed_10m: Double?
             }
             struct Daily: Decodable {
                 let weather_code: [Int?]
                 let temperature_2m_max: [Double?]
                 let temperature_2m_min: [Double?]
                 let precipitation_probability_max: [Int?]?
+                let sunrise: [String?]?
+                let sunset: [String?]?
+                let uv_index_max: [Double?]?
+            }
+            struct Hourly: Decodable {
+                let time: [String]
+                let temperature_2m: [Double?]
+                let precipitation_probability: [Int?]?
+                let weather_code: [Int?]?
             }
             let current: Current
             let daily: Daily
+            let hourly: Hourly?
         }
         guard let response = try? JSONDecoder().decode(Response.self, from: data) else { throw unreadable }
         let daily = response.daily
+        /// The element there, if there is one.
+        func at<Value>(_ list: [Value?]?, _ index: Int) -> Value? {
+            guard let list, list.indices.contains(index) else { return nil }
+            return list[index]
+        }
+        // "2026-12-03T06:52" is the city's own time: the hour and minutes are all that is needed.
+        func clock(_ stamp: String?) -> String? {
+            guard let stamp, let time = stamp.split(separator: "T").last, stamp.contains("T"),
+                  time.count == 5, hour(stamp) != nil else { return nil }
+            return String(time)
+        }
+        func hour(_ stamp: String) -> Int? {
+            guard let time = stamp.split(separator: "T").last, let value = Int(time.prefix(2)),
+                  (0...23).contains(value) else { return nil }
+            return value
+        }
+        // The hours, grouped by date: the first date is today.
+        var dates: [String] = []
+        var hours: [String: [Forecast.Hour]] = [:]
+        if let hourly = response.hourly {
+            for (index, stamp) in hourly.time.enumerated() {
+                guard let value = hour(stamp), let temperature = at(hourly.temperature_2m, index) else { continue }
+                let date = String(stamp.prefix(10))
+                if hours[date] == nil { dates.append(date) }
+                hours[date, default: []].append(Forecast.Hour(
+                    hour: value, temperature: temperature,
+                    rainChance: at(hourly.precipitation_probability, index),
+                    code: at(hourly.weather_code, index)))
+            }
+        }
         var days: [Forecast.Day] = []
         for index in daily.temperature_2m_max.indices {
             guard let high = daily.temperature_2m_max[index],
                   daily.temperature_2m_min.indices.contains(index),
                   let low = daily.temperature_2m_min[index] else { break }
-            let chances = daily.precipitation_probability_max ?? []
             days.append(Forecast.Day(
-                code: daily.weather_code.indices.contains(index) ? daily.weather_code[index] : nil,
-                high: high, low: low,
-                rainChance: chances.indices.contains(index) ? chances[index] : nil))
+                code: at(daily.weather_code, index), high: high, low: low,
+                rainChance: at(daily.precipitation_probability_max, index),
+                sunrise: clock(at(daily.sunrise, index)), sunset: clock(at(daily.sunset, index)),
+                uv: at(daily.uv_index_max, index),
+                hours: dates.indices.contains(index) ? hours[dates[index]] ?? [] : []))
         }
         guard !days.isEmpty else { throw unreadable }
+        let current = response.current
         return Forecast(
-            temperature: response.current.temperature_2m, code: response.current.weather_code, days: days)
+            temperature: current.temperature_2m, code: current.weather_code, days: days,
+            feelsLike: current.apparent_temperature, humidity: current.relative_humidity_2m,
+            wind: current.wind_speed_10m, hourNow: current.time.flatMap(hour))
     }
 }
 
@@ -462,6 +568,93 @@ enum WeatherWords {
             + "Today has a high of \(degrees(today.high)), a low of \(degrees(today.low))\(rain)."
     }
 
+    static let notGiven = "The weather service didn't give me that."
+
+    /// A short answer to a further question about the same city.
+    static func answer(
+        _ topic: WeatherFollowUp.Topic, hour: Int?, from forecast: OpenMeteo.Forecast, in place: String,
+        day: WeatherDay
+    ) -> String {
+        let index = day == .tomorrow ? 1 : 0
+        let when = day == .tomorrow ? "tomorrow" : "today"
+        guard forecast.days.indices.contains(index) else { return "I couldn't get tomorrow's forecast for \(place)." }
+        let date = forecast.days[index]
+        func passed(_ hour: Int) -> Bool { index == 0 && forecast.hourNow.map { hour < $0 } == true }
+        func onlyNow(_ what: String) -> String { "I only have \(what) for right now, not for tomorrow." }
+
+        if let hour {
+            guard let at = date.hours.first(where: { $0.hour == hour }) else { return notGiven }
+            var parts = ["\(degrees(at.temperature)) degrees Celsius"]
+            if let words = sky(at.code) { parts.append(words) }
+            if let chance = at.rainChance { parts.append("\(article(chance)) \(chance) percent chance of rain") }
+            let verb = passed(hour) ? "was" : "is"
+            return "At \(clock(hour)) \(when) in \(place) the forecast \(verb) \(parts.joined(separator: ", "))."
+        }
+
+        switch topic {
+        case .summary:
+            return report(forecast, in: place, day: day)
+        case .high, .low:
+            let value = topic == .high ? date.high : date.low
+            return "The forecast \(topic == .high ? "high" : "low") in \(place) \(when) is \(degrees(value)) degrees Celsius."
+        case .highTime, .lowTime:
+            let isHigh = topic == .highTime
+            guard let at = isHigh
+                ? date.hours.max(by: { $0.temperature < $1.temperature })
+                : date.hours.min(by: { $0.temperature < $1.temperature }) else { return notGiven }
+            let verb = passed(at.hour) ? "was" : "is"
+            return "The forecast \(isHigh ? "high" : "low") in \(place) \(when), \(degrees(at.temperature)) degrees "
+                + "Celsius, \(verb) around \(clock(at.hour))."
+        case .rain, .rainTime:
+            guard let chance = date.rainChance else { return notGiven }
+            if chance == 0 { return "No rain is forecast in \(place) \(when): the chance is 0 percent." }
+            let likeliest = date.hours.max { ($0.rainChance ?? 0) < ($1.rainChance ?? 0) }
+            let timing = likeliest.flatMap { $0.rainChance == nil ? nil : ", highest around \(clock($0.hour))" } ?? ""
+            return "There's \(article(chance)) \(chance) percent chance of rain in \(place) \(when)\(timing)."
+        case .temperature:
+            if index == 0 { return "It's \(degrees(forecast.temperature)) degrees Celsius in \(place) right now." }
+            return "Tomorrow in \(place): a high of \(degrees(date.high)) and a low of \(degrees(date.low)) degrees Celsius."
+        case .sky:
+            guard let words = sky(index == 0 ? forecast.code : date.code) else { return notGiven }
+            return index == 0 ? "In \(place) there are \(words) right now." : "Tomorrow in \(place) expect \(words)."
+        case .humidity:
+            guard index == 0 else { return onlyNow("humidity") }
+            guard let humidity = forecast.humidity else { return notGiven }
+            return "Humidity in \(place) is \(humidity) percent right now."
+        case .wind:
+            guard index == 0 else { return onlyNow("the wind") }
+            guard let wind = forecast.wind else { return notGiven }
+            return "The wind in \(place) is \(Int(wind.rounded())) kilometres an hour right now."
+        case .feelsLike:
+            guard index == 0 else { return onlyNow("how it feels") }
+            guard let feels = forecast.feelsLike else { return notGiven }
+            return "It feels like \(degrees(feels)) degrees Celsius in \(place) right now."
+        case .sunrise, .sunset:
+            guard let time = topic == .sunrise ? date.sunrise : date.sunset else { return notGiven }
+            let verb = passed(Int(time.prefix(2)) ?? 0) ? "was" : "is"
+            return "\(topic == .sunrise ? "Sunrise" : "Sunset") in \(place) \(when) \(verb) at \(clock(time))."
+        case .uv:
+            guard let uv = date.uv else { return notGiven }
+            return "The highest UV index in \(place) \(when) is \(Int(uv.rounded()))."
+        }
+    }
+
+    /// 0 is "12 AM", 15 is "3 PM".
+    private static func clock(_ hour: Int, minutes: String? = nil) -> String {
+        let twelve = hour % 12 == 0 ? 12 : hour % 12
+        return "\(twelve)\(minutes.map { ":\($0)" } ?? "") \(hour < 12 ? "AM" : "PM")"
+    }
+
+    /// "06:52" is "6:52 AM".
+    private static func clock(_ time: String) -> String {
+        clock(Int(time.prefix(2)) ?? 0, minutes: String(time.suffix(2)))
+    }
+
+    /// "an 8 percent chance", "an 80 percent chance".
+    private static func article(_ percent: Int) -> String {
+        percent == 8 || percent == 11 || percent == 18 || (80...89).contains(percent) ? "an" : "a"
+    }
+
     private static func degrees(_ value: Double) -> String {
         let whole = Int(value.rounded())
         return whole < 0 ? "minus \(-whole)" : String(whole)
@@ -470,9 +663,7 @@ enum WeatherWords {
     private static func chance(_ day: OpenMeteo.Forecast.Day) -> String? {
         guard let percent = day.rainChance else { return nil }
         let snow = day.code.map { (71...77).contains($0) || (85...86).contains($0) } ?? false
-        // "an 8 percent chance", "an 80 percent chance".
-        let article = percent == 8 || percent == 11 || percent == 18 || (80...89).contains(percent) ? "an" : "a"
-        return "\(article) \(percent) percent chance of \(snow ? "snow" : "rain")"
+        return "\(article(percent)) \(percent) percent chance of \(snow ? "snow" : "rain")"
     }
 
     /// The service's weather codes (WMO), in words.
