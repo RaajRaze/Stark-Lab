@@ -111,7 +111,9 @@ half a second. It doesn't start recording your speech.
 - **The microphone stays on while this is enabled.** macOS shows its microphone
   indicator. Audio is checked for claps in memory and discarded: nothing is saved,
   transcribed or sent. It's off until you turn it on, and the setting is remembered.
-- It pauses during push-to-talk, and when the screen sleeps or locks.
+- It pauses during push-to-talk, when the screen sleeps or locks, and while STARK's main window
+  is the one you're using (there's nothing to bring back then). **CLAP TO RETURN** shows PAUSED.
+  Click the control window to try claps or tune the sensitivity.
 - STARK LAB must be running. It can be behind other apps, hidden or minimised.
 - **Telling claps from other sounds:** a pair is ignored if a key or mouse button
   was used at that moment (so typing and clicking don't count), or if Apple's

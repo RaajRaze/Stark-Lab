@@ -101,7 +101,8 @@ private enum ClapPipeline {
 /// Listens for a double clap while the feature is switched on.
 ///
 /// This is the one feature that keeps the microphone open. It is off until the
-/// user turns it on, and it pauses when the screen sleeps or locks. Besides
+/// user turns it on, and it pauses while STARK's main window is in use and when
+/// the screen sleeps or locks. Besides
 /// privacy, an open microphone would stop the Mac from sleeping when idle.
 @MainActor
 @Observable
@@ -109,6 +110,8 @@ final class ClapListener: NSObject {
     enum Pause: Hashable {
         /// Push-to-talk is using the microphone.
         case recording
+        /// STARK's main window is the one being used, so there is nothing to bring back.
+        case stageInFront
         case screenAsleep
         case systemAsleep
         case screenLocked

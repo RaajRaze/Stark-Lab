@@ -99,6 +99,9 @@ double clap is exactly two, with quiet before and after.
 - It's off by default. It stops for push-to-talk, screen sleep, screen lock, system
   sleep and user switching. An open microphone holds a macOS assertion that
   prevents idle system sleep, so stopping with the screen matters.
+- It also stops while the main window is key, which only the window being used is
+  (3 December 2026). Claps exist to bring that window back. The control window
+  doesn't count, so the tuning readouts there still work.
 - Samples are examined in the audio callback and never stored.
 - Lock and unlock use macOS notification names that Apple doesn't document. If one
   is missed, becoming the active app clears the pause.

@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Push-to-talk and clap listening take turns with the microphone.
         speechInput.onCaptureChange = { [clapListener] in clapListener.setPaused(.recording, $0) }
         clapListener.start()
+        // No claps are needed while STARK is what you're using. The control window doesn't
+        // count, so claps can still be tried and tuned there.
+        displays.onStageFocusChange = { [clapListener] in clapListener.setPaused(.stageInFront, $0) }
         talkShortcut.onPress = { [weak self] in self?.session.toggleListening() }
         talkShortcut.start()
         listeningIndicator.onOpen = { [displays] in displays.bringForward() }

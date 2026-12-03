@@ -23,6 +23,11 @@ final class DisplayCoordinator: NSObject, NSWindowDelegate {
     /// Set when windows must be re-placed once the stage is able to move.
     @ObservationIgnored private var needsPlacement = false
     @ObservationIgnored private var screenChange: Task<Void, Never>?
+    /// Told whether the main window has the keyboard, which only the window in use has. Setting
+    /// this reports the current answer at once.
+    @ObservationIgnored var onStageFocusChange: (Bool) -> Void = { _ in } {
+        didSet { onStageFocusChange(stageWindow?.isKeyWindow ?? false) }
+    }
 
     /// With `showWindows` false the windows are made but kept out of sight (a quiet start at login).
     /// They are arranged and shown the first time anything asks for them.
@@ -209,6 +214,14 @@ final class DisplayCoordinator: NSObject, NSWindowDelegate {
     }
 
     // MARK: - NSWindowDelegate
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if notification.object as? NSWindow === stageWindow { onStageFocusChange(true) }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? NSWindow === stageWindow { onStageFocusChange(false) }
+    }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }

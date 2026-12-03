@@ -366,7 +366,7 @@ struct ControlPanelView: View {
         case .listening:
             "The microphone is on. The last few seconds are held in memory to check for claps. Nothing is saved or sent."
         case .paused:
-            "Paused while you talk, or while the screen is locked or asleep."
+            "Paused while you talk, while STARK's main window is in use, or while the screen is locked or asleep."
         case .notAllowed:
             "The microphone isn't allowed. Check System Settings → Privacy & Security → Microphone."
         case .failed(let reason):
