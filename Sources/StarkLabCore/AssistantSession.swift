@@ -192,6 +192,7 @@ public final class AssistantSession {
         var queuedAny = false
         var lastText = ""
         var completed = false
+        var quiet = false  // The reply is shown without being read out.
 
         do {
             for try await progress in responder.replyStream(to: history) {
@@ -202,16 +203,22 @@ public final class AssistantSession {
                 if !progress.text.isEmpty || progress.isComplete { show(progress.text, by: progress.answeredBy, id: &messageID) }
 
                 // A reply that arrives whole is spoken whole, as one piece.
-                let pieces = progress.isComplete && !queuedAny
-                    ? [progress.text]
-                    : splitter.feed(progress.text, isFinal: progress.isComplete)
+                let pieces: [String]
+                if let spoken = progress.spoken {
+                    quiet = true
+                    pieces = progress.isComplete && !spoken.isEmpty ? [spoken] : []
+                } else {
+                    pieces = progress.isComplete && !queuedAny
+                        ? [progress.text]
+                        : splitter.feed(progress.text, isFinal: progress.isComplete)
+                }
                 for piece in pieces {
                     queuedAny = true
                     queue.yield(piece)
                 }
                 if queuedAny { state = .speaking }
             }
-            if !completed {  // A stream that ended without saying so.
+            if !completed && !quiet {  // A stream that ended without saying so.
                 for piece in splitter.feed(lastText, isFinal: true) { queue.yield(piece) }
             }
         } catch {

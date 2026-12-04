@@ -10,12 +10,16 @@ public protocol SystemControl: Sendable {
     func songSearchResults(from url: URL) async throws -> Data
     /// Fetches a place or a forecast from the weather service.
     func weatherData(from url: URL) async throws -> Data
+    /// The links shown on the web page at that address, in a Safari window, in page order.
+    func safariLinks(onPage address: String) async throws -> [URL]
     /// If the user has switched it on, double-clicks this song in Music.
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt
     /// Presses a profile on Netflix's "Who's watching?" screen in the front browser.
     func chooseNetflixProfile(named name: String) async throws -> ProfileChoice
     /// Presses the title and then Play on Netflix's search page, in the front browser.
     func playOnNetflix(title: String) async throws -> NetflixPlayResult
+    /// Presses the first video on YouTube's search page, in the front browser.
+    func playOnYouTube(_ query: String) async throws -> YouTubePlayResult
     func shortcutNames() async throws -> [String]
     func runShortcut(named name: String) async throws
     /// The files in the folder the user chose for voice commands, or nil if they haven't
@@ -44,8 +48,14 @@ extension SystemControl {
     public func playOnNetflix(title: String) async throws -> NetflixPlayResult {
         throw ActionError.failed("I can't play things on Netflix here.")
     }
+    public func playOnYouTube(_ query: String) async throws -> YouTubePlayResult {
+        throw ActionError.failed("I can't play things on YouTube here.")
+    }
     public func weatherData(from url: URL) async throws -> Data {
         throw ActionError.failed("I can't check the weather here.")
+    }
+    public func safariLinks(onPage address: String) async throws -> [URL] {
+        throw ActionError.failed("I can't read Safari's results here.")
     }
     public func chosenFolderFiles() async throws -> [FileEntry]? { nil }
     public func openFile(_ entry: FileEntry) async throws {
@@ -116,10 +126,14 @@ public struct ActionPerformer: Sendable {
         case .website(let address, let browser):
             let used = try await open(WebAddress.site(address), in: browser, catalog: catalog)
             return "Opened \(address)\(used)."
+        case .youTubePlay(let query, let browser):
+            return try await youTubePlay(query, browser: browser, catalog: catalog)
         case .netflixProfile(let name, let browser):
             return try await netflixProfile(name, browser: browser, catalog: catalog)
         case .netflixPlay(let title, let browser):
             return try await netflixPlay(title, browser: browser, catalog: catalog)
+        case .netflixProfileThenPlay(let profile, let title, let browser):
+            return try await netflixProfileThenPlay(profile, title, browser: browser, catalog: catalog)
         case .map(let place, let directions):
             try await open(WebAddress.map(place, directions: directions), in: nil, catalog: catalog)
             return directions ? "Showing directions to \(place)." : "Showing \(place) on the map."
@@ -543,10 +557,62 @@ public struct ActionPerformer: Sendable {
         case .notFound(let seen):
             return "\(opened) I couldn't find a profile called “\(name)” on the screen, so please "
                 + "choose it yourself. \(seen)"
+        case .noPicker:
+            return "\(opened) It didn't ask who's watching, so it's already in a profile, "
+                + "or it may be asking you to sign in."
         case .needsPermission:
             return "\(opened) Choosing a profile needs Accessibility permission, so please choose “\(name)” yourself."
         case .off:
             return "\(opened) Choosing profiles is switched off, so please choose “\(name)” yourself."
+        }
+    }
+
+    /// Plays only once Netflix is past "Who's watching?": with the profile chosen, or because it
+    /// didn't ask. It never plays when the screen is there and the profile couldn't be chosen.
+    private func netflixProfileThenPlay(
+        _ profile: String, _ title: String, browser: String?, catalog: ApplicationCatalog
+    ) async throws -> String {
+        guard let page = URL(string: NetflixProfile.address) else {
+            throw ActionError.failed("I couldn't make a Netflix link.")
+        }
+        let used = try await open(page, in: browser, catalog: catalog)
+        let opened = "I opened Netflix\(used)."
+        let lead: String
+        switch try await system.chooseNetflixProfile(named: profile) {
+        case .selected:
+            lead = "I chose the profile “\(profile)”."
+        case .noPicker:
+            lead = "Netflix didn't ask who's watching, so I used the profile it's already in."
+        case .off:
+            lead = "Choosing profiles is switched off."  // Playing stops if Netflix still asks.
+        case .unconfirmed:
+            return "\(opened) I pressed “\(profile)”, but the profile screen is still showing, "
+                + "so I haven't played anything."
+        case .notFound(let seen):
+            return "\(opened) I couldn't choose the profile “\(profile)”, so I haven't played anything. \(seen)"
+        case .needsPermission:
+            return "\(opened) Choosing a profile and pressing Play need Accessibility permission."
+        }
+        try Task.checkCancellation()
+        return "\(lead) \(try await netflixPlay(title, browser: browser, catalog: catalog))"
+    }
+
+    private func youTubePlay(
+        _ query: String, browser: String?, catalog: ApplicationCatalog
+    ) async throws -> String {
+        let used = try await open(WebAddress.search(query, on: .youTube), in: browser, catalog: catalog)
+        switch try await system.playOnYouTube(query) {
+        case .playing(let title):
+            return "Playing “\(title)” on YouTube\(used)."
+        case .opened(let title):
+            return "I opened “\(title)” on YouTube, but I couldn't confirm it's playing."
+        case .noVideo:
+            return "I searched YouTube for “\(query)”, but I couldn't pick a video. Choose one there."
+        case .needsPermission:
+            return "I searched YouTube for “\(query)”. Pressing a video needs Accessibility permission, "
+                + "so please choose it yourself."
+        case .noBrowser:
+            return "I asked for YouTube's search, but the browser didn't stay in front, so I stopped."
         }
     }
 

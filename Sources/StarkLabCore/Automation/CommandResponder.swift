@@ -29,6 +29,7 @@ public struct CommandResponder: AssistantResponder {
     private let routines: @Sendable () async -> [Routine]
     private let fallback: any AssistantResponder
     private let fallbackCanAct: @Sendable () async -> Bool
+    private let researcher: ResearchResponder?
     private let cityQuestion = CityQuestion()
     private let weatherChain = WeatherChain()
 
@@ -39,7 +40,8 @@ public struct CommandResponder: AssistantResponder {
         installed: @escaping @Sendable () -> [InstalledApplication],
         routines: @escaping @Sendable () async -> [Routine] = { [] },
         fallback: any AssistantResponder = OfflineResponder(),
-        fallbackCanAct: @escaping @Sendable () async -> Bool = { false }
+        fallbackCanAct: @escaping @Sendable () async -> Bool = { false },
+        researcher: ResearchResponder? = nil
     ) {
         self.opener = opener
         self.performer = performer
@@ -47,6 +49,7 @@ public struct CommandResponder: AssistantResponder {
         self.routines = routines
         self.fallback = fallback
         self.fallbackCanAct = fallbackCanAct
+        self.researcher = researcher
     }
 
     /// How a message will be answered.
@@ -55,6 +58,8 @@ public struct CommandResponder: AssistantResponder {
         case command(LocalCommand)
         /// A further question about the weather just reported.
         case weatherFollowUp(WeatherFollowUp, WeatherChain.Subject)
+        /// "Research …", which takes several steps and streams its answer.
+        case research
         /// "Never mind", after being asked which city.
         case dismissed
         case model
@@ -64,6 +69,8 @@ public struct CommandResponder: AssistantResponder {
         guard let latest = history.last, latest.role == .user else { return .model }
         // Saved names can't clash with built-in commands, so order is safe.
         if let routine = RoutineRules.match(latest.text, in: await routines()) { return .routine(routine) }
+        // Before other commands, so "open Safari and research owls" is research.
+        if let researcher, await researcher.handles(latest.text) { return .research }
         let command = parser.parse(latest.text)
         let previousID = history.dropLast().last(where: { $0.role == .user })?.id
         // Straight after a weather answer, a further weather question stays with the weather
@@ -131,6 +138,7 @@ public struct CommandResponder: AssistantResponder {
         case .command(let command):
             return try await execute(command, in: ApplicationCatalog(applications: installed()))
         case .dismissed: return "Okay."
+        case .research: return try await researcher?.reply(to: history) ?? ""
         case .model: return try await fallback.reply(to: history)
         }
     }
@@ -140,8 +148,14 @@ public struct CommandResponder: AssistantResponder {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    if case .model = await route(for: history) {
-                        for try await progress in fallback.replyStream(to: history) {
+                    let route = await route(for: history)
+                    let streamed: (any AssistantResponder)? = switch route {
+                    case .model: fallback
+                    case .research: researcher.map { $0 as any AssistantResponder }
+                    default: nil
+                    }
+                    if let streamed {
+                        for try await progress in streamed.replyStream(to: history) {
                             continuation.yield(progress)
                         }
                     } else {

@@ -162,6 +162,7 @@ tasks inside any app.
 | Reminders | "remind me to call mum at 6 pm", "remind me in 10 minutes to stretch", "remind me tomorrow at 9 to pay rent" |
 | Maps | "directions to the airport", "find coffee shops on maps" |
 | Netflix | "open Netflix and play The Middle", "play Dark on Netflix" (see below) |
+| YouTube | "play the Dune trailer on YouTube", "open YouTube and play lo-fi beats" (see below) |
 | Volume | "volume up", "volume down", "set volume to 40", "mute", "unmute" |
 | Shortcuts | "run shortcut Study Mode" |
 
@@ -200,6 +201,12 @@ tasks inside any app.
   "today" or "tomorrow". With no am or pm, STARK picks the next such time (daytime
   for tomorrow) and tells you. Other wording, such as "on Friday", stays in the
   title with no alert, and STARK says so.
+- **Playing on YouTube:** STARK opens YouTube's search for your words and presses a real
+  search result, and names the one it chose. It takes YouTube's top result, unless one of the
+  first five has more of your words in its title.
+  Adverts, Shorts, playlists and channels are passed over. It says "Playing" only once it sees the player's Pause button. It needs
+  **Accessibility** permission and the browser left in front. "Search YouTube for …" still only
+  searches.
 - **Websites:** besides domains such as `apple.com`, STARK knows these names: YouTube,
   Gmail, Google, Wikipedia, Instagram, GitHub, Netflix, Prime Video, Disney Plus and
   Spotify. "Open Netflix" or "go to Netflix" opens the site. An installed app of the
@@ -210,6 +217,10 @@ tasks inside any app.
   presses the profile with exactly that name. Capitals and punctuation don't matter
   ("Hakim" finds "Hakim!"), but extra words do. It needs the same **Accessibility**
   permission as Music auto-play, and macOS offers to open its settings the first time.
+  - **Profile and play:** "go to Netflix profile Alex and play Dark". If Netflix asks who's
+    watching, STARK picks the profile first. If it goes straight to the home screen, it plays
+    in the profile Netflix is already in, which STARK doesn't check. If the screen is there and
+    the profile can't be chosen, it plays nothing.
   - It looks only inside the web page, requires the "Who's watching?" heading, and
     presses only if exactly one profile matches. It never types and never enters a
     profile PIN or password. If a PIN is needed, you enter it.
@@ -375,7 +386,8 @@ The first match wins:
 7. Writing, summarising, code, planning, comparing or several steps go to ChatGPT.
 8. Everything else goes to Apple.
 
-Each answer is tagged **APPLE** or **CHATGPT** in the conversation. If one is unavailable the other
+Each answer is tagged **APPLE** or **CHATGPT** in the conversation, and the **INTELLIGENCE** row
+shows the same for the newest reply (**AUTO** when it wasn't from either). If one is unavailable the other
 answers and says so, except for private questions, Mac tasks, and when you named one.
 
 - STARK won't send ChatGPT a message that it recognises as holding a password, key or card number,
@@ -452,6 +464,28 @@ STARK can open files, but only from a single folder you choose. In the control w
 - STARK reads only file names, on this Mac, and doesn't send them anywhere. If the folder is in
   Documents, Desktop or Downloads, macOS asks you to allow access the first time.
 - Turn it off with the **Open files from one folder** switch, or **REMOVE** the folder.
+
+## Research in Safari
+
+Say "research" and a topic: "research animal welfare around the world". STARK opens a new Safari
+window, searches with **Safari's own search engine** (whichever you've set) and opens up to four
+results, never more than **five tabs**,
+then ChatGPT sums them up with the sites named. The summary appears on screen without being read
+out; say **"tell me what you found"** to hear it. The tabs stay open for you to read. Stop it
+with ⌃⌥Space or ⌘.
+
+- The summary needs **Answer with ChatGPT** and **Let STARK control my Mac**. With either off, the
+  pages open and nothing is sent.
+- What goes to OpenAI: your topic and the first part of each opened page's text. Pages you're
+  signed in to may show your name. Only tabs in that research window are read.
+- A topic STARK recognises as private is searched but not sent to ChatGPT; one with a password or
+  card number isn't searched.
+- The first time, macOS asks to let STARK control Safari. Picking the results also needs
+  **Accessibility** permission.
+- The search goes to your search engine like any search you type, so it may be saved to your
+  account there.
+- It sums up a few search results. They can be wrong, one-sided or out of date, so check the pages.
+  Videos, social media, PDF files and ResearchGate (it showed a bot check) are skipped.
 
 ## Requirements
 

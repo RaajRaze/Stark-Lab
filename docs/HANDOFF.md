@@ -113,6 +113,8 @@ listed in its README.
   the focused field. The user agreed this relaxation on 3 December. Setting the value worked on Wikipedia in Safari; key presses never run.
 - Straight after a weather answer, further weather questions go to Open-Meteo (`WeatherFollowUp`), until
   something else is asked.
+- "Research <topic>" (4 December) opens at most 5 Safari tabs (Safari's own search engine plus results) and,
+  with both ChatGPT switches on, sends their text to ChatGPT without tools.
 - Commands use fixed rules, not the model. A sentence must *begin* with a command.
 - AppleScript and PowerShell are fixed text; user words never go into a script or shell.
 - Replies claim success only after it is confirmed (read back where possible).

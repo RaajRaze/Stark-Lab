@@ -12,8 +12,12 @@ public enum AssistantAction: Equatable, Sendable {
     case website(address: String, browser: String?)
     /// Open Netflix and choose a profile on its "Who's watching?" screen.
     case netflixProfile(name: String, browser: String?)
+    /// Search YouTube and play the first video it lists.
+    case youTubePlay(query: String, browser: String?)
     /// Find a title on Netflix and press Play.
     case netflixPlay(title: String, browser: String?)
+    /// Choose a profile if Netflix asks who's watching, then find a title and press Play.
+    case netflixProfileThenPlay(profile: String, title: String, browser: String?)
     case note(text: String)
     case reminder(title: String, due: ReminderTime?)
     case map(place: String, directions: Bool)

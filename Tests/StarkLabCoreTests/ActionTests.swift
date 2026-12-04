@@ -37,7 +37,7 @@ private func andDo(_ sentence: String) -> (app: String, action: AssistantAction?
         #expect(action("Google the Eiffel Tower") == .webSearch(query: "the Eiffel Tower", site: .web, browser: nil))
         #expect(action("search for cats in Safari") == .webSearch(query: "cats", site: .web, browser: "safari"))
         #expect(action("search YouTube for lo-fi beats") == .webSearch(query: "lo-fi beats", site: .youTube, browser: nil))
-        #expect(action("play lo-fi beats on YouTube") == .webSearch(query: "lo-fi beats", site: .youTube, browser: nil))
+        #expect(action("play lo-fi beats on YouTube") == .youTubePlay(query: "lo-fi beats", browser: nil))
         #expect(action("go to apple.com") == .website(address: "apple.com", browser: nil))
         #expect(action("open youtube.com") == .website(address: "youtube.com", browser: nil))
         #expect(action("directions to Mumbai Airport") == .map(place: "Mumbai Airport", directions: true))

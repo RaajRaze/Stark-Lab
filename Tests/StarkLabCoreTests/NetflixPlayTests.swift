@@ -119,3 +119,70 @@ private func play(_ netflix: Netflix, _ title: String = "the middle") async thro
         #expect(NetflixPlayer.searchURL("Tom & Jerry")?.absoluteString == "https://www.netflix.com/search?q=Tom%20%26%20Jerry")
     }
 }
+
+/// A Netflix that answers the profile question one way and then plays.
+private actor AskingNetflix: SystemControl {
+    let choice: ProfileChoice
+    private(set) var done: [String] = []
+    init(_ choice: ProfileChoice) { self.choice = choice }
+
+    func chooseNetflixProfile(named name: String) async throws -> ProfileChoice {
+        done.append("profile \(name)")
+        return choice
+    }
+    func playOnNetflix(title: String) async throws -> NetflixPlayResult {
+        done.append("play \(title)")
+        return .playing
+    }
+    func open(_ url: URL, using application: InstalledApplication?) async throws {}
+    func run(_ script: AutomationScript, arguments: [String]) async throws -> String { "" }
+    func songSearchResults(from url: URL) async throws -> Data { Data() }
+    func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt { .off }
+    func shortcutNames() async throws -> [String] { [] }
+    func runShortcut(named name: String) async throws {}
+}
+
+private struct NoApplications: ApplicationOpening {
+    func open(_ application: InstalledApplication) async throws {}
+}
+
+@Suite struct NetflixProfileThenPlayTests {
+    private func say(_ text: String, _ netflix: AskingNetflix) async throws -> String {
+        let responder = CommandResponder(
+            opener: NoApplications(), performer: ActionPerformer(system: netflix), installed: { [] })
+        return try await responder.reply(to: [ConversationMessage(role: .user, text: text)])
+    }
+
+    @Test(arguments: [
+        "Go to Netflix profile Raaj and play fight club",
+        "go to netflix profile Raaj then play fight club",
+        "open netflix as Raaj and watch the movie fight club",
+        "switch to netflix profile Raaj and then play fight club on netflix",
+    ])
+    func theProfileAndTheTitleAreToldApart(sentence: String) {
+        #expect(CommandParser().parse(sentence)
+            == .perform(.netflixProfileThenPlay(profile: "Raaj", title: "fight club", browser: nil)), "\(sentence)")
+    }
+
+    @Test func aProfileAloneOrAVagueTitleStaysAProfile() {
+        #expect(CommandParser().parse("go to netflix profile Raaj")
+            == .perform(.netflixProfile(name: "Raaj", browser: nil)))
+        #expect(CommandParser().parse("go to netflix profile Raaj and play something")
+            == .perform(.netflixProfile(name: "Raaj", browser: nil)))
+    }
+
+    @Test(arguments: [ProfileChoice.selected, .noPicker])
+    func itPlaysOnceNetflixIsPastTheProfileScreen(choice: ProfileChoice) async throws {
+        let netflix = AskingNetflix(choice)
+        let reply = try await say("go to netflix profile Raaj and play fight club", netflix)
+        #expect(await netflix.done == ["profile Raaj", "play fight club"])
+        #expect(reply.hasSuffix("Playing fight club on Netflix."), "\(reply)")
+    }
+
+    @Test(arguments: [ProfileChoice.unconfirmed, .notFound("No such name."), .needsPermission])
+    func itDoesNotPlayWhenTheProfileCouldNotBeChosen(choice: ProfileChoice) async throws {
+        let netflix = AskingNetflix(choice)
+        _ = try await say("go to netflix profile Raaj and play fight club", netflix)
+        #expect(await netflix.done == ["profile Raaj"])
+    }
+}

@@ -37,6 +37,7 @@ struct ActionParser: Sendable {
             }
             return parse(words).flatMap { if case .music = $0 { $0 } else { nil } }
         case .browser(let browser):
+            if let action = youTubePlay(words, browser: browser) { return action }
             if let action = netflixPlay(words, browser: browser) { return action }
             if let action = netflixProfile(words, browser: browser) { return action }
             if let action = web(words, browser: browser) { return action }
@@ -64,7 +65,7 @@ struct ActionParser: Sendable {
     func parse(_ words: Words) -> AssistantAction? {
         // In order: the first that recognises the sentence wins.
         let readers: [(Words) -> AssistantAction?] = [
-            { timer($0) }, { system($0) }, { weather($0) }, { netflixPlay($0) }, { netflixProfile($0, browser: nil) }, { volume($0) },
+            { timer($0) }, { system($0) }, { weather($0) }, { youTubePlay($0) }, { netflixPlay($0) }, { netflixProfile($0, browser: nil) }, { volume($0) },
             { music($0) }, { shortcut($0) }, { note($0) }, { reminder($0) },
             { map($0) }, { web($0, browser: nil) }, { visit($0) },
         ]
@@ -82,6 +83,35 @@ struct ActionParser: Sendable {
         rest.removingOpenings(["the", "my", "a"])
             .after(["file", "document", "doc"])
             .map { .openFile(name: $0.removingOpenings(["called", "named", "titled", "the"]).phrase) }
+    }
+
+    // MARK: - YouTube
+
+    /// "play lo-fi beats on YouTube", "open YouTube and play the Dune trailer".
+    func youTubePlay(_ words: Words, browser: String? = nil) -> AssistantAction? {
+        var words = words
+        var browser = browser
+        for name in Self.browsers {
+            if let rest = words.before(["in \(name)", "on \(name)"]) {
+                words = rest
+                browser = name
+                break
+            }
+        }
+        var wanted = words.after([
+            "open youtube and play", "open youtube and watch", "go to youtube and play",
+            "go to youtube and watch", "open youtube then play", "open youtube and then play",
+        ])
+        if wanted == nil {
+            wanted = words.before(["on youtube", "in youtube", "from youtube"])?.after(["play", "watch"])
+        }
+        guard var query = wanted?.removingEndings(["on youtube"]) else { return nil }
+        query = query.removingOpenings(["me", "the video", "a video of", "a video about", "videos of", "videos about"])
+        // Nothing in particular: just open the site.
+        if query.isEmpty || query.isAny(of: ["something", "anything", "it", "a video", "some videos", "videos"]) {
+            return .website(address: "youtube.com", browser: browser)
+        }
+        return .youTubePlay(query: query.text, browser: browser)
     }
 
     // MARK: - Netflix
@@ -102,8 +132,31 @@ struct ActionParser: Sendable {
             "go to netflix as", "open netflix as", "watch netflix as", "go to netflix for",
             "open netflix for", "watch netflix for",
         ]) else { return nil }
-        let profile = name.removingEndings(["profile"]).text
-        return profile.isEmpty ? nil : .netflixProfile(name: profile, browser: browser)
+        // "... profile Alex and play Dark": the rest says what to play, not who.
+        var who = name
+        var wanted: Words?
+        for joiner in ["and then play", "and then watch", "then play", "then watch", "and play", "and watch",
+                       "and resume", "and then resume"] {
+            if let (before, after) = name.split(at: joiner), before.count < who.count {
+                who = before
+                wanted = after
+            }
+        }
+        let profile = who.removingEndings(["profile"]).text
+        guard !profile.isEmpty else { return nil }
+        if let title = wanted.flatMap(Self.netflixTitle) {
+            return .netflixProfileThenPlay(profile: profile, title: title, browser: browser)
+        }
+        return .netflixProfile(name: profile, browser: browser)
+    }
+
+    /// The title to play, or nil if what was said names none.
+    private static func netflixTitle(_ words: Words) -> String? {
+        // "the show Dark": keep a "the" that belongs to the name, as in "The Middle".
+        let name = words.removingEndings(["on netflix", "in netflix"])
+            .removingOpenings(["the show", "the series", "the movie", "the film"])
+        let vague = ["something", "anything", "it", "a show", "a movie", "a film", "some show"]
+        return name.isEmpty || name.isAny(of: vague) ? nil : name.text
     }
 
     /// "play The Middle on Netflix", "open Netflix and play The Middle".
@@ -124,11 +177,8 @@ struct ActionParser: Sendable {
         if title == nil {
             title = words.before(["on netflix", "in netflix"])?.after(["play", "watch", "resume"])
         }
-        // "the show Dark": keep a "the" that belongs to the name, as in "The Middle".
-        guard let name = title?.removingOpenings(["the show", "the series", "the movie", "the film"]),
-              !name.isAny(of: ["something", "anything", "it", "a show", "a movie", "a film", "some show"])
-        else { return nil }
-        return .netflixPlay(title: name.text, browser: browser)
+        guard let name = title.flatMap(Self.netflixTitle) else { return nil }
+        return .netflixPlay(title: name, browser: browser)
     }
 
     // MARK: - Music
@@ -171,9 +221,6 @@ struct ActionParser: Sendable {
             return .music(.anything)
         }
         guard let wanted = words.after(["play"]) else { return nil }
-        if let video = wanted.before(["on youtube"]) {
-            return .webSearch(query: video.text, site: .youTube, browser: nil)
-        }
         words = wanted
         if let named = words.after(["playlist", "the playlist", "my playlist"]) {
             return .music(.playlist(name: named.text))

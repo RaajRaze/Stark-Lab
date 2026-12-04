@@ -16,11 +16,13 @@ public struct ScreenElement: Equatable, Sendable {
     public let inDialog: Bool
     /// Part of a pop-up over the window, including a web page's own.
     public let inPopup: Bool
+    /// Where a link goes. Used by fixed commands; it isn't part of what a model is shown.
+    public let url: String?
 
     public init(
         id: Int, role: String, label: String = "", value: String = "", isSecure: Bool = false,
         canPress: Bool = false, canType: Bool = false, selectedLength: Int = 0, inDialog: Bool = false,
-        inPopup: Bool = false
+        inPopup: Bool = false, url: String? = nil
     ) {
         self.id = id
         self.role = role
@@ -32,6 +34,7 @@ public struct ScreenElement: Equatable, Sendable {
         self.selectedLength = selectedLength
         self.inDialog = inDialog
         self.inPopup = inPopup
+        self.url = url
     }
 }
 

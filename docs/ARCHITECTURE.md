@@ -230,6 +230,24 @@ press Play or Resume **only inside the pop-up**, and report playing only when th
 `netflix.com/watch/…`. It stops if a browser isn't in front, and never substitutes a similar
 title. It relies on how Netflix labels its page, so a redesign can break it.
 
+"Go to Netflix profile X and play Y" (4 December, after the whole tail was taken as the name)
+chooses the profile and then plays. `ProfileChoice.noPicker` means a netflix.com page loaded
+with no "Who's watching?" screen (6 looks with over 300 items, or none in 20 s): it plays in
+whatever profile Netflix is in, as the user asked, and says it didn't check which.
+
+## Playing on YouTube
+
+Added 4 December 2026 (the user asked for the Netflix speed on YouTube). `YouTubePlayer`: open
+`youtube.com/results`, press the first titled `youtube.com/watch` link carrying `pp=ygU…` (the
+mark on real search results; the first try pressed an advert's "Watch" button, which is a plain
+video link without it), skipping playlists but not `list=RD…` stations, wait
+for `/watch`, and claim playing only on seeing the player's "Pause (k)" button (it presses "Play
+(k)" once if the browser held it back). Reading the whole results page took 2–3 s, so it now
+reads only the video links (`MacScreen.links(containing:)`), in page order, and takes the one of
+the first five with the most of the asked words (YouTube's order breaks ties). Category `youtube`
+logs counts and seconds. `ScreenElement.url` was added for links; it is not part of
+what ChatGPT is shown. Relies on YouTube's page layout.
+
 ## The 3D reactor
 
 Added 2 December 2026. The one item left from the original brief.
@@ -449,6 +467,8 @@ control is on, else Apple (which declines); short follow-up → last answerer; f
   only when nothing has been said, and says which answered. No fallback for private questions,
   named answerers or Mac tasks. ChatGPT is only ever the user's own plan, and only with the switch on.
 - The answerer is stored on the message (`answeredBy`) for the follow-up rule and the tag.
+- The INTELLIGENCE row, with ChatGPT on, names who gave the newest reply (APPLE or CHATGPT), or
+  AUTO when that reply wasn't a model's. Off, it shows the on-device model's state as before.
 - Logged under category `routing`: rule and answerer names only.
 - The Mac-control rule replaced "everything goes to ControlResponder when control is on": a Mac
   request phrased in a way `operatesMac` doesn't know now goes to Apple, which declines.
@@ -510,6 +530,36 @@ content can try to mislead the model (prompt injection). That risk is reduced, n
   typed into.
 - "Done" in a reply is the model's word. It is told to look again and to say when it can't
   confirm, but the app does not check.
+
+## Research in Safari
+
+Added 4 December 2026 (the user asked, with a five-tab cap). `Research/WebResearch`:
+`ResearchRequest` (fixed command, checked before other commands), `SearchResults`,
+`ResearchResponder`. Steps are code, not the model: a new window searched with Safari's own
+engine (`search the web`; the first version used DuckDuckGo, which the user didn't want), the
+links read from the rendered page by Accessibility (`MacScreen.safariLinks`, matched to that
+page's address), then tabs until
+`maximumTabs` (5, search included) or the results run out; then ChatGPT is given the topic and up
+to 6,000 characters per page, with no tools and no conversation history.
+
+- Three fixed AppleScripts search, open tabs and read the `text` of tabs in that one window; the
+  topic is passed as an argument, never put into a script.
+- Results are chosen only by where links go: search engines' own hosts are dropped, so it isn't
+  tied to one engine.
+- The summary is shown, not spoken (`ReplyProgress.spoken` replaces what is said); "tell me what
+  you found" reads the latest one, kept in memory only (4 December, the user's request).
+- Every Safari script gives up if Safari doesn't answer (8 s to open a tab, 5 s a read). On the
+  second run with Safari's own engine, opening the third result never returned. Cause not proven;
+  suspect the Accessibility detail left on after reading links, which is now switched off again.
+- Reading stops after about 30 s and sums up what it has. Category `research` logs counts and
+  seconds only.
+- Only HTTPS pages with real domain names are opened; video, social, webmail and PDF are skipped.
+  A tab is read only if it is still on such an address.
+- The summary needs both ChatGPT switches. Private topics aren't sent; secrets aren't searched.
+- Page text can try to mislead the summary (prompt injection). It can't make anything happen,
+  but the words of the answer could be wrong.
+- No bot checks are got past: if the search page shows one, there are no results and STARK says so.
+  ResearchGate is skipped: its check cost 15 s and a tab on the first real run.
 
 ## Weather
 
@@ -651,6 +701,17 @@ Animation layers.
   conversation was run against the live service. The user reported that a time in the question,
   low time, rain, "and today", a second city and then an unrelated question all worked in the app.
   Not reported: humidity, wind, "feels like", sunrise, sunset or UV in the app, or by voice.
+- **Research in Safari (added 4 December 2026).** The first version (DuckDuckGo) ran for the user:
+  five tabs, three pages summed up, 34 s. Searching with Safari's own engine and reading its links
+  by Accessibility ran once: Google gave 45 links and 7 results, then opening the third stalled.
+  The time limits and the quiet summary added after that have only been unit tested.
+- **YouTube play (added 4 December 2026).** First run in Safari pressed an advert and claimed it
+  played; the search-result mark added after that is unit tested only. The mark was seen on the
+  live site in another browser, signed out. If YouTube drops it, STARK picks nothing. With the
+  mark, the app found results and pressed one three times (log). The quicker link reading and the
+  title matching added next have not run in the app.
+- **Netflix profile then play (added 4 December 2026).** Unit tested with a fake; the user then
+  reported it worked in the app. Which path ran (profile screen or home screen) wasn't reported.
 - **Netflix play command (added 3 December 2026).** The user reported that "open Netflix and play
   The Middle" played in under 7 s in Safari. Not reported: other titles, a title not on Netflix,
   Chrome or another browser, the "who's watching" screen, or a film with no pop-up.

@@ -44,7 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     usesSecond: { [chatGPT] in await chatGPT.controlsMac }),
                 answersWithChatGPT: { [chatGPT] in await chatGPT.answersWithChatGPT },
                 controlsMac: { [chatGPT] in await chatGPT.controlsMac }),
-            fallbackCanAct: { [chatGPT] in await chatGPT.canControlMac }),
+            fallbackCanAct: { [chatGPT] in await chatGPT.canControlMac },
+            researcher: ResearchResponder(
+                system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder, timerStore: timerStore),
+                model: ChatGPTModel(connection: chatGPT),
+                maySummarise: { [chatGPT] in await chatGPT.canControlMac },
+                progress: controlPrompter)),
         voice: speechOutput, input: speechInput)
     private lazy var listeningIndicator = ListeningIndicator(session: session, signal: voiceSignal, control: controlPrompter)
     private let intelligence = IntelligenceMonitor()

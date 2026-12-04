@@ -68,6 +68,14 @@ struct MacSystemControl: SystemControl {
         try await NetflixPlayer(screen: MacScreen(opener: WorkspaceApplicationOpener())).play(title)
     }
 
+    func playOnYouTube(_ query: String) async throws -> YouTubePlayResult {
+        try await YouTubePlayer(screen: MacScreen(opener: WorkspaceApplicationOpener())).play(query)
+    }
+
+    func safariLinks(onPage address: String) async throws -> [URL] {
+        try await MacScreen(opener: WorkspaceApplicationOpener()).safariLinks(onPage: address)
+    }
+
     func chooseNetflixProfile(named name: String) async throws -> ProfileChoice {
         try await profilePicker.choose(profile: name)
     }

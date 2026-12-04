@@ -403,3 +403,18 @@ private struct NoApps: ApplicationOpening {
         await #expect(session.messages.last?.text == "from chatgpt")
     }
 }
+
+@Suite struct NewestAnswererTests {
+    @Test func followsTheNewestReply() {
+        var messages = [answered("Hello.")]
+        #expect(ConversationMessage.newestAnswerer(in: messages) == nil)
+        messages += [asked("write a poem"), answered("Roses.", by: .chatGPT)]
+        #expect(ConversationMessage.newestAnswerer(in: messages) == .chatGPT)
+        messages += [asked("why?")]  // Still waiting: the last reply stands.
+        #expect(ConversationMessage.newestAnswerer(in: messages) == .chatGPT)
+        messages += [answered("Because.", by: .apple)]
+        #expect(ConversationMessage.newestAnswerer(in: messages) == .apple)
+        messages += [asked("weather in Pune"), answered("Sunny.")]
+        #expect(ConversationMessage.newestAnswerer(in: messages) == nil)
+    }
+}

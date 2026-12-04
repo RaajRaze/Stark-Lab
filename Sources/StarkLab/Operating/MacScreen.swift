@@ -195,7 +195,8 @@ actor MacScreen: MacOperating {
         return ScreenElement(
             id: number, role: role, label: String(label.prefix(200)), value: String(contents.prefix(1_000)),
             isSecure: isSecure, canPress: canPress, canType: canType, selectedLength: selected, inDialog: inDialog,
-            inPopup: inPopup)
+            inPopup: inPopup,
+            url: axRole == "AXLink" ? (value(node, kAXURLAttribute) as? URL)?.absoluteString : nil)
     }
 
     func focusedElement() async -> ScreenElement? {
@@ -219,6 +220,107 @@ actor MacScreen: MacOperating {
             queue += Self.value(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
         return nil
+    }
+
+    /// The links on the web page at `address`, from whichever Safari window shows it, in the
+    /// order they appear. Only the links' addresses are read.
+    func safariLinks(onPage address: String) async throws -> [URL] {
+        guard AXIsProcessTrusted() else {
+            throw ActionError.failed(
+                "I searched in Safari, but to open results I need Accessibility permission: System Settings → "
+                    + "Privacy & Security → Accessibility → STARK LAB.")
+        }
+        guard let safari = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").first
+        else { return [] }
+        let application = AXUIElementCreateApplication(safari.processIdentifier)
+        AXUIElementSetMessagingTimeout(application, 1)
+        // Safari only describes its pages to assistive tools that ask.
+        let asked = ["AXManualAccessibility", "AXEnhancedUserInterface"]
+        let before = asked.map { Self.value(application, $0) as? Bool ?? false }
+        for attribute in asked { AXUIElementSetAttributeValue(application, attribute as CFString, kCFBooleanTrue) }
+        // Put back afterwards: while on, Safari describes every page it loads and can be slow to
+        // answer, which may be why opening tabs once stalled.
+        defer {
+            for (attribute, wasOn) in zip(asked, before) where !wasOn {
+                AXUIElementSetAttributeValue(application, attribute as CFString, kCFBooleanFalse)
+            }
+        }
+
+        var links: [URL] = []
+        // The description can take a moment to appear after the page has loaded.
+        for _ in 0..<8 {
+            try Task.checkCancellation()
+            let windows = Self.value(application, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            for window in windows {
+                guard let page = Self.webArea(in: window),
+                      let shown = (Self.value(page, kAXURLAttribute) as? URL)?.absoluteString,
+                      ResearchPage.isSame(shown, address) else { continue }
+                links = Self.links(in: page)
+                break
+            }
+            if links.count > 5 { break }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return links
+    }
+
+    /// The web page in a window, found breadth first: it is near the top.
+    private static func webArea(in window: AXUIElement) -> AXUIElement? {
+        var queue = [window]
+        var visited = 0
+        while !queue.isEmpty, visited < 600 {
+            let node = queue.removeFirst()
+            visited += 1
+            if string(node, kAXRoleAttribute) == "AXWebArea" { return node }
+            queue += value(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }
+        return nil
+    }
+
+    /// Depth first, so links come out in reading order.
+    private static func links(in page: AXUIElement) -> [URL] {
+        var found: [URL] = []
+        var stack: [(node: AXUIElement, depth: Int)] = [(page, 0)]
+        var visited = 0
+        while let (node, depth) = stack.popLast(), visited < maximumVisited, found.count < 300 {
+            visited += 1
+            if string(node, kAXRoleAttribute) == "AXLink", let url = value(node, kAXURLAttribute) as? URL {
+                found.append(url)
+            }
+            guard depth < maximumDepth else { continue }
+            let children = value(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            stack += children.reversed().map { ($0, depth + 1) }
+        }
+        return found
+    }
+
+    func links(containing part: String) async throws -> [ScreenElement] {
+        let (app, application) = try frontApplication()
+        AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(application, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        guard let window = Self.element(application, kAXFocusedWindowAttribute)
+                ?? Self.element(application, kAXMainWindowAttribute),
+              let page = Self.webArea(in: window) else { throw Problem.noWindow }
+        found = [:]
+        lookedAt = app.processIdentifier
+        var wanted: [ScreenElement] = []
+        var stack: [(node: AXUIElement, depth: Int)] = [(page, 0)]
+        var visited = 0
+        // Depth first, so links come out in page order. Only each item's role is read, and the
+        // address of links, which is far quicker than describing everything.
+        while let (node, depth) = stack.popLast(), visited < Self.maximumVisited, wanted.count < 80 {
+            visited += 1
+            if Self.string(node, kAXRoleAttribute) == "AXLink",
+               (Self.value(node, kAXURLAttribute) as? URL)?.absoluteString.contains(part) == true,
+               let element = Self.describe(node, number: wanted.count + 1, inDialog: false) {
+                found[element.id] = node
+                wanted.append(element)
+            }
+            guard depth < Self.maximumDepth else { continue }
+            let children = Self.value(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            stack += children.reversed().map { ($0, depth + 1) }
+        }
+        return wanted
     }
 
     // MARK: - Acting
@@ -489,6 +591,6 @@ private extension ScreenElement {
     func numbered(_ number: Int) -> ScreenElement {
         ScreenElement(
             id: number, role: role, label: label, value: value, isSecure: isSecure, canPress: canPress,
-            canType: canType, selectedLength: selectedLength, inDialog: inDialog, inPopup: inPopup)
+            canType: canType, selectedLength: selectedLength, inDialog: inDialog, inPopup: inPopup, url: url)
     }
 }

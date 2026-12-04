@@ -27,12 +27,19 @@ public struct ReplyProgress: Equatable, Sendable {
     public var expectsFollowUp: Bool
     /// Which model is replying, when there was a choice. Shown, never spoken.
     public var answeredBy: Answerer?
+    /// Set when what is said aloud differs from what is shown. Empty says nothing. It is spoken
+    /// only once the reply is complete.
+    public var spoken: String?
 
-    public init(text: String, isComplete: Bool, expectsFollowUp: Bool = false, answeredBy: Answerer? = nil) {
+    public init(
+        text: String, isComplete: Bool, expectsFollowUp: Bool = false, answeredBy: Answerer? = nil,
+        spoken: String? = nil
+    ) {
         self.text = text
         self.isComplete = isComplete
         self.expectsFollowUp = expectsFollowUp
         self.answeredBy = answeredBy
+        self.spoken = spoken
     }
 }
 

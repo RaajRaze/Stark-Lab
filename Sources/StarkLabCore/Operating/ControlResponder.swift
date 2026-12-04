@@ -7,6 +7,9 @@ public protocol MacOperating: Sendable {
     func frontApp() async -> FrontApp?
     /// Reads the front window.
     func look() async throws -> ScreenSnapshot
+    /// Only the front window's links whose address contains `part`, in page order. Much quicker
+    /// than a full look; they can be pressed in the same way.
+    func links(containing part: String) async throws -> [ScreenElement]
     /// The address of the web page in front, if the front window shows one.
     func pageAddress() async -> String?
     /// Whatever has the cursor, if anything.
@@ -31,6 +34,9 @@ public protocol MacOperating: Sendable {
 }
 
 extension MacOperating {
+    public func links(containing part: String) async throws -> [ScreenElement] {
+        try await look().elements.filter { $0.url?.contains(part) == true }
+    }
     public func pageAddress() async -> String? { nil }
     public func isAllowedToCapture() async -> Bool { false }
     public func capture() async throws -> WindowPicture { throw CancellationError() }

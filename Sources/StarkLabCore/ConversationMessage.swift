@@ -30,4 +30,10 @@ public struct ConversationMessage: Identifiable, Equatable, Sendable {
         self.timestamp = timestamp
         self.answeredBy = answeredBy
     }
+
+    /// Which model gave STARK's newest reply. Nil if that reply wasn't a model's (a command, a
+    /// weather report), or there was no choice of model.
+    public static func newestAnswerer(in messages: [ConversationMessage]) -> Answerer? {
+        messages.last { $0.role == .assistant }?.answeredBy
+    }
 }

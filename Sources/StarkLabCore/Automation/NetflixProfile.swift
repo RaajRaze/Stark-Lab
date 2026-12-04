@@ -9,6 +9,8 @@ public enum ProfileChoice: Equatable, Sendable {
     case selected
     /// The profile was pressed, but the picker is still showing.
     case unconfirmed
+    /// Netflix loaded without asking who's watching, so it is already in a profile.
+    case noPicker
     /// Nothing was pressed. The text says what was seen.
     case notFound(String)
 }

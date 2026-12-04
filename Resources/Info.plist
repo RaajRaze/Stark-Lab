@@ -33,7 +33,7 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>STARK LAB turns your speech into text on this Mac so it can follow spoken commands.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>STARK LAB controls apps such as Music, Notes and Reminders only to carry out commands you give it.</string>
+    <string>STARK LAB controls apps such as Music, Notes, Reminders and Safari only to carry out commands you give it.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

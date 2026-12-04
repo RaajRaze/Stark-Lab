@@ -8,6 +8,7 @@ public enum AutomationScript: String, CaseIterable, Sendable {
     case newNote, newReminder
     case volumeStep, volumeSet, volumeMute
     case darkModeGet, darkModeSet, lockScreen
+    case safariResearchWindow, safariResearchTab, safariResearchRead
 
     /// The app this script controls, which macOS asks permission for.
     public var controlledApp: String? {
@@ -18,6 +19,7 @@ public enum AutomationScript: String, CaseIterable, Sendable {
         case .newReminder: "Reminders"
         case .volumeStep, .volumeSet, .volumeMute: nil
         case .darkModeGet, .darkModeSet, .lockScreen: "System Events"
+        case .safariResearchWindow, .safariResearchTab, .safariResearchRead: "Safari"
         }
     }
 
@@ -167,6 +169,71 @@ public enum AutomationScript: String, CaseIterable, Sendable {
             """
             on run argv
                 tell application "System Events" to keystroke "q" using {control down, command down}
+            end run
+            """
+        case .safariResearchWindow:
+            // Argument: what to search for. Searches in a new window with whichever search
+            // engine Safari is set to use, and returns the window's number.
+            """
+            on run argv
+                tell application "Safari"
+                    make new document
+                    activate
+                    delay 0.5
+                    search the web in current tab of front window for (item 1 of argv)
+                    delay 1
+                    return (id of front window) as text
+                end tell
+            end run
+            """
+        case .safariResearchTab:
+            // Arguments: the window's number and an address. Returns the new tab's position.
+            """
+            on run argv
+                set windowNumber to (item 1 of argv) as integer
+                with timeout of 8 seconds
+                    tell application "Safari"
+                        tell window id windowNumber
+                            make new tab at end of tabs with properties {URL:item 2 of argv}
+                            return (count of tabs) as text
+                        end tell
+                    end tell
+                end timeout
+            end run
+            """
+        case .safariResearchRead:
+            // Arguments: the window's number and the tab's position.
+            // Waits about 10 seconds at most for the page to stop growing. Returns the address, a
+            // line break, then the content.
+            """
+            on run argv
+                set windowNumber to (item 1 of argv) as integer
+                set tabNumber to (item 2 of argv) as integer
+                set content to ""
+                set address to ""
+                set lastLength to -1
+                repeat 20 times
+                    delay 0.5
+                    try
+                        with timeout of 5 seconds
+                            tell application "Safari"
+                                set page to tab tabNumber of window id windowNumber
+                                set content to text of page
+                                set address to URL of page
+                            end tell
+                        end timeout
+                    on error number errorNumber
+                        -- Safari isn't answering: stop, rather than wait again and again.
+                        if errorNumber is -1712 then exit repeat
+                    end try
+                    set newLength to length of content
+                    set change to newLength - lastLength
+                    if change < 0 then set change to -change
+                    if newLength > 300 and change * 50 < newLength then exit repeat
+                    set lastLength to newLength
+                end repeat
+                if length of content > 200000 then set content to text 1 thru 200000 of content
+                return address & linefeed & content
             end run
             """
         }

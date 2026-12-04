@@ -48,6 +48,8 @@ final class NetflixProfilePicker {
 
         var seen = "No browser was in front."
         var sawPicker = false
+        var sawNetflix = false
+        var looksWithoutPicker = 0
         // Diagnostics: bundle identifiers of the front apps (never their contents).
         var frontApps: [String] = []
         var browserLooks = 0
@@ -68,6 +70,14 @@ final class NetflixProfilePicker {
             let look = await Task.detached { NetflixScreen.look(for: name, in: pid, method: .look) }.value
             seen = look.summary
             sawPicker = sawPicker || look.pickerShown
+            sawNetflix = sawNetflix || look.onNetflix
+            // A full Netflix page that doesn't ask, several looks running: it's in a profile.
+            looksWithoutPicker = look.onNetflix && !look.pickerShown && look.pageItems > 300
+                ? looksWithoutPicker + 1 : 0
+            if looksWithoutPicker >= 6 && !sawPicker {
+                lastAttempt = "No profile screen. \(seen) \(trail())"
+                return .noPicker
+            }
             guard look.pickerShown else { continue }
 
             guard look.matches == 1 else {
@@ -80,10 +90,9 @@ final class NetflixProfilePicker {
             return try await select(name, in: pid, seen: seen, trail: trail())
         }
         lastAttempt = "Didn't press. \(seen) \(trail())"
-        return .notFound(sawPicker
-            ? "The profile screen didn't settle."
-            : "I didn't see Netflix's “Who's watching?” screen. Netflix may be asking you to "
-                + "sign in, or may already be in a profile.")
+        if sawPicker { return .notFound("The profile screen didn't settle.") }
+        if sawNetflix { return .noPicker }
+        return .notFound("I couldn't see Netflix in a browser.")
     }
 
     /// Tries each way of choosing the profile until the "Who's watching?" screen goes away.
@@ -149,6 +158,8 @@ private enum NetflixScreen {
         var windowFound = false
         var manualAccessibility = "n/a"
         var webAreas = 0
+        /// The window shows a page on netflix.com.
+        var onNetflix = false
         var pageItems = 0
         var watchingMentions = 0
         var hitLimit = false
@@ -229,7 +240,11 @@ private enum NetflixScreen {
 
         let role = value(element, kAXRoleAttribute) as? String ?? ""
         // The browser's own buttons, such as its profile button, are not the page.
-        if role == "AXWebArea" { walk.look.webAreas += 1 }
+        if role == "AXWebArea" {
+            walk.look.webAreas += 1
+            if let host = (value(element, kAXURLAttribute) as? URL)?.host(),
+               host == "netflix.com" || host.hasSuffix(".netflix.com") { walk.look.onNetflix = true }
+        }
         let inPage = inPage || role == "AXWebArea"
         let closest = canPress(element) ? element : pressable
         let closestLink = inPage && (role == "AXLink" || role == "AXButton") ? element : link

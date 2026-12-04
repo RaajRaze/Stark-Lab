@@ -1,3 +1,4 @@
+import StarkLabCore
 import SwiftUI
 
 /// Live readings from this Mac, and which assistant modules exist so far.
@@ -54,6 +55,17 @@ private struct ModulesPanel: View {
     @Environment(IntelligenceMonitor.self) private var intelligence
     @Environment(ChatGPTAccount.self) private var chatGPT
     @Environment(ClapListener.self) private var clapListener
+    @Environment(AssistantSession.self) private var session
+
+    /// With ChatGPT on, either model may answer, so this names the one that gave the newest reply.
+    private var chatGPTStatus: String {
+        guard chatGPT.isSignedIn else { return "SIGN IN AGAIN" }
+        return switch ConversationMessage.newestAnswerer(in: session.messages) {
+        case .apple: "APPLE"
+        case .chatGPT: "CHATGPT"
+        case nil: "AUTO"
+        }
+    }
 
     private var inputStatus: String {
         switch speechInput.availability {
@@ -84,9 +96,7 @@ private struct ModulesPanel: View {
                       status: speechOutput.isEnabled ? "ONLINE" : "MUTED")
             ModuleRow(name: "INTELLIGENCE",
                       isOnline: chatGPT.answersWithChatGPT ? chatGPT.isSignedIn : intelligence.status == .ready,
-                      status: chatGPT.answersWithChatGPT
-                          ? (chatGPT.isSignedIn ? "CHATGPT" : "SIGN IN AGAIN")
-                          : intelligence.status.label)
+                      status: chatGPT.answersWithChatGPT ? chatGPTStatus : intelligence.status.label)
             ModuleRow(name: "AUTOMATION", isOnline: true, status: "APPS AND SKILLS")
             ModuleRow(name: "CLAP TO RETURN", isOnline: clapListener.status == .listening,
                       status: clapStatus)
