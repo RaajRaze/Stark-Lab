@@ -143,6 +143,8 @@ enum RoutingRules {
         "\\bprice of (?:bitcoin|ethereum|gold|silver|petrol|diesel)\\b",
         "\\bhow much is (?:bitcoin|ethereum)\\b|\\bexchange rate (?:today|now)\\b",
         "\\bwho won\\b.*\\b(?:last night|yesterday|today)\\b",
+        "\\b(?:stock|share|gold|silver|bitcoin|crypto) prices? (?:today|now|of)\\b",
+        "\\b(?:match|cricket|football) score\\b|\\bscore of the\\b.*\\bmatch\\b",
     ]
 
     /// Today's news and current prices or scores. Neither answerer can check them here.
@@ -150,7 +152,19 @@ enum RoutingRules {
         let words = plain(text)
         // "Write a story about someone reading the news" asks for writing, not news.
         if matches(words, "^(?:please )?\(writingVerbs)") { return false }
-        return current.contains { matches(words, $0) }
+        return current.contains { matches(words, $0) } || asksAboutThisMoment(words)
+    }
+
+    /// "How many people are playing it right now": a question about the world at this moment.
+    /// Questions about the user, STARK, the Mac or the clock are not looked up.
+    private static func asksAboutThisMoment(_ words: String) -> Bool {
+        let question = "^(?:please )?(?:how (?:many|much)|(?:the )?(?:amount|number|count) of|what|who|which|where|is|are)\\b"
+        let counting = "^(?:please )?(?:how many|(?:the )?(?:amount|number|count) of)\\b"
+        let own = "\\b(?:i|i'm|me|my|we|our|you|your|mac|computer|screen|battery|storage|memory|wifi|volume|"
+            + "tab|window|app|apps|time|date|days?|months?|years?|playing now)\\b"
+        guard matches(words, question), !matches(words, own) else { return false }
+        return matches(words, "\\b(?:right now|currently|at the moment|as of now)\\b")
+            || (matches(words, counting) && matches(words, "\\b(?:today|this week)$|\\bplaying\\b.*\\bnow$"))
     }
 
     /// Ways a request to operate the Mac begins. Narrow, so that "press freedom in India" and
@@ -288,17 +302,21 @@ public struct RoutingResponder: AssistantResponder {
     private let apple: any AssistantResponder
     private let chatGPT: any AssistantResponder
     private let answersWithChatGPT: @Sendable () async -> Bool
+    /// Looks news, scores and prices up on Google. Without it STARK says it can't check them.
+    private let lookup: LiveLookupResponder?
     private let controlsMac: @Sendable () async -> Bool
 
     public init(
         apple: any AssistantResponder, chatGPT: any AssistantResponder,
         answersWithChatGPT: @escaping @Sendable () async -> Bool,
-        controlsMac: @escaping @Sendable () async -> Bool
+        controlsMac: @escaping @Sendable () async -> Bool,
+        lookup: LiveLookupResponder? = nil
     ) {
         self.apple = apple
         self.chatGPT = chatGPT
         self.answersWithChatGPT = answersWithChatGPT
         self.controlsMac = controlsMac
+        self.lookup = lookup
     }
 
     enum Rule: String {
@@ -309,6 +327,8 @@ public struct RoutingResponder: AssistantResponder {
     enum Decision {
         /// A fixed reply: no model is asked.
         case say(String)
+        /// Searched on Google and answered by the on-device model.
+        case lookUp
         case ask(Answerer, [ConversationMessage], mayFallBack: Bool)
     }
 
@@ -321,6 +341,10 @@ public struct RoutingResponder: AssistantResponder {
         let named = RoutingRules.named(in: latest.text)
         guard usesChatGPT else {
             if named?.answerer == .chatGPT { return (.switchOff, .say(Self.chatGPTIsOff)) }
+            if lookup != nil, !RoutingRules.isPrivate(newestOf: history),
+               RoutingRules.needsLiveInformation(latest.text) {
+                return (.liveInformation, .lookUp)
+            }
             return (.switchOff, .ask(.apple, history, mayFallBack: false))
         }
 
@@ -338,7 +362,7 @@ public struct RoutingResponder: AssistantResponder {
             return (.keptPrivate, .ask(.apple, history, mayFallBack: false))
         }
         if RoutingRules.needsLiveInformation(latest.text) {
-            return (.liveInformation, .say(Self.cannotCheck))
+            return (.liveInformation, lookup == nil ? .say(Self.cannotCheck) : .lookUp)
         }
         let shared = RoutingRules.withoutPrivate(history)
         if RoutingRules.operatesMac(latest.text) {
@@ -370,6 +394,15 @@ public struct RoutingResponder: AssistantResponder {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    // "India?" straight after a lookup searches again, rather than asking a model.
+                    if let lookup, await lookup.followUp(to: history) != nil {
+                        Self.log.notice("Rule lookupFollowUp: Google, then Apple")
+                        for try await progress in lookup.replyStream(to: history) {
+                            continuation.yield(progress)
+                        }
+                        continuation.finish()
+                        return
+                    }
                     let usesChatGPT = await answersWithChatGPT()
                     let (rule, decision) = decide(
                         history, usesChatGPT: usesChatGPT, controlsMac: await controlsMac())
@@ -377,6 +410,13 @@ public struct RoutingResponder: AssistantResponder {
                     case .say(let text):
                         Self.log.notice("Rule \(rule.rawValue, privacy: .public): fixed reply")
                         continuation.yield(ReplyProgress(text: text, isComplete: true))
+                    case .lookUp:
+                        Self.log.notice("Rule \(rule.rawValue, privacy: .public): Google, then Apple")
+                        if let lookup {
+                            for try await progress in lookup.replyStream(to: history) {
+                                continuation.yield(progress)
+                            }
+                        }
                     case .ask(let answerer, let shown, let mayFallBack):
                         Self.log.notice("""
                             Rule \(rule.rawValue, privacy: .public): \(answerer.rawValue, privacy: .public)

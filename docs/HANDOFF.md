@@ -115,6 +115,8 @@ listed in its README.
   something else is asked.
 - "Research <topic>" (4 December) opens at most 5 Safari tabs (Safari's own search engine plus results) and,
   with both ChatGPT switches on, sends their text to ChatGPT without tools.
+- News, scores and prices: STARK searches Google in a background Safari tab, Apple's model answers, the
+  tab is closed (4 December, the user's choice). Never ChatGPT; private questions aren't searched.
 - Commands use fixed rules, not the model. A sentence must *begin* with a command.
 - AppleScript and PowerShell are fixed text; user words never go into a script or shell.
 - Replies claim success only after it is confirmed (read back where possible).

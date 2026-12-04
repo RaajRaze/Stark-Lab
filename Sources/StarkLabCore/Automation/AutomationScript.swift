@@ -9,6 +9,7 @@ public enum AutomationScript: String, CaseIterable, Sendable {
     case volumeStep, volumeSet, volumeMute
     case darkModeGet, darkModeSet, lockScreen
     case safariResearchWindow, safariResearchTab, safariResearchRead
+    case safariLookupRead, safariLookupClose
 
     /// The app this script controls, which macOS asks permission for.
     public var controlledApp: String? {
@@ -19,7 +20,8 @@ public enum AutomationScript: String, CaseIterable, Sendable {
         case .newReminder: "Reminders"
         case .volumeStep, .volumeSet, .volumeMute: nil
         case .darkModeGet, .darkModeSet, .lockScreen: "System Events"
-        case .safariResearchWindow, .safariResearchTab, .safariResearchRead: "Safari"
+        case .safariResearchWindow, .safariResearchTab, .safariResearchRead,
+             .safariLookupRead, .safariLookupClose: "Safari"
         }
     }
 
@@ -169,6 +171,54 @@ public enum AutomationScript: String, CaseIterable, Sendable {
             """
             on run argv
                 tell application "System Events" to keystroke "q" using {control down, command down}
+            end run
+            """
+        case .safariLookupRead:
+            // Argument: the mark in the tab's address. Waits up to about 12 seconds for that tab's
+            // text to settle and returns it, or nothing.
+            """
+            on run argv
+                set tabMark to item 1 of argv
+                set content to ""
+                set lastLength to -1
+                repeat 24 times
+                    delay 0.5
+                    try
+                        with timeout of 5 seconds
+                            tell application "Safari"
+                                repeat with theWindow in windows
+                                    repeat with theTab in tabs of theWindow
+                                        if (URL of theTab) contains tabMark then set content to text of theTab
+                                    end repeat
+                                end repeat
+                            end tell
+                        end timeout
+                    end try
+                    set newLength to length of content
+                    set change to newLength - lastLength
+                    if change < 0 then set change to -change
+                    if newLength > 600 and change * 50 < newLength then exit repeat
+                    set lastLength to newLength
+                end repeat
+                if length of content > 60000 then set content to text 1 thru 60000 of content
+                return content
+            end run
+            """
+        case .safariLookupClose:
+            // Argument: the mark. Closes only tabs whose address carries it.
+            """
+            on run argv
+                set tabMark to item 1 of argv
+                with timeout of 8 seconds
+                    tell application "Safari"
+                        repeat with theWindow in windows
+                            set doomed to (every tab of theWindow whose URL contains tabMark)
+                            repeat with theTab in doomed
+                                close theTab
+                            end repeat
+                        end repeat
+                    end tell
+                end timeout
             end run
             """
         case .safariResearchWindow:

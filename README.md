@@ -378,7 +378,7 @@ The first match wins:
 
 1. You name one: "ask ChatGPT …" or "use Apple …".
 2. Private things (your health, money, messages, passwords) stay with Apple.
-3. Current news and prices: STARK says it can't check them rather than guessing.
+3. News, scores and prices: STARK [looks them up on Google](#news-scores-and-prices).
 4. Asking to operate the Mac or look at the screen goes to ChatGPT if control is on. If it's off,
    Apple's model says it can't.
 5. A short follow-up ("why?", "tell me more") goes to whoever answered last.
@@ -464,6 +464,21 @@ STARK can open files, but only from a single folder you choose. In the control w
 - STARK reads only file names, on this Mac, and doesn't send them anywhere. If the folder is in
   Documents, Desktop or Downloads, macOS asks you to allow access the first time.
 - Turn it off with the **Open files from one folder** switch, or **REMOVE** the folder.
+
+## News, scores and prices
+
+Ask "gold price today", "latest news about India", "what's the cricket score" or a "right now" question
+such as "how many people are playing GTA VI right now". STARK searches
+Google in a Safari tab without bringing Safari forward, Apple's on-device model answers from that
+page, and STARK closes the tab. ChatGPT isn't used, whether it is switched on or not.
+
+- Your question goes to Google like a search you type, so it may be saved to your account, and
+  Google uses your location.
+- The answer is a small model's reading of a results page. It can pick the wrong figure or an old
+  one: check anything that matters.
+- Straight after an answer, a short follow-up such as "India?" or "in dollars" searches again.
+- Private questions (your money, health, messages) aren't searched.
+- The first time, macOS may ask to let STARK control Safari.
 
 ## Research in Safari
 

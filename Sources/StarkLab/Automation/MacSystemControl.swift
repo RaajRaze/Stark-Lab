@@ -72,6 +72,16 @@ struct MacSystemControl: SystemControl {
         try await YouTubePlayer(screen: MacScreen(opener: WorkspaceApplicationOpener())).play(query)
     }
 
+    @MainActor
+    func openInBackground(_ url: URL) async throws {
+        guard let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else {
+            throw ActionError.failed("I couldn't find Safari.")
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false  // Whatever is in front stays there.
+        _ = try await NSWorkspace.shared.open([url], withApplicationAt: safari, configuration: configuration)
+    }
+
     func safariLinks(onPage address: String) async throws -> [URL] {
         try await MacScreen(opener: WorkspaceApplicationOpener()).safariLinks(onPage: address)
     }

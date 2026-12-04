@@ -43,7 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         throwsWhenUnavailable: true),
                     usesSecond: { [chatGPT] in await chatGPT.controlsMac }),
                 answersWithChatGPT: { [chatGPT] in await chatGPT.answersWithChatGPT },
-                controlsMac: { [chatGPT] in await chatGPT.controlsMac }),
+                controlsMac: { [chatGPT] in await chatGPT.controlsMac },
+                // News, scores and prices: a background Google search, answered on this Mac.
+                lookup: LiveLookupResponder(
+                    system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder, timerStore: timerStore),
+                    model: AppleLanguageModel(), progress: controlPrompter)),
             fallbackCanAct: { [chatGPT] in await chatGPT.canControlMac },
             researcher: ResearchResponder(
                 system: MacSystemControl(autoPlayer: autoPlayer, profilePicker: profilePicker, fileFolder: fileFolder, timerStore: timerStore),

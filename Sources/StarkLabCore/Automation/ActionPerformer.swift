@@ -12,6 +12,8 @@ public protocol SystemControl: Sendable {
     func weatherData(from url: URL) async throws -> Data
     /// The links shown on the web page at that address, in a Safari window, in page order.
     func safariLinks(onPage address: String) async throws -> [URL]
+    /// Opens a page in Safari without bringing Safari forward.
+    func openInBackground(_ url: URL) async throws
     /// If the user has switched it on, double-clicks this song in Music.
     func autoPlay(songTitled title: String) async throws -> AutoPlayAttempt
     /// Presses a profile on Netflix's "Who's watching?" screen in the front browser.
@@ -53,6 +55,9 @@ extension SystemControl {
     }
     public func weatherData(from url: URL) async throws -> Data {
         throw ActionError.failed("I can't check the weather here.")
+    }
+    public func openInBackground(_ url: URL) async throws {
+        throw ActionError.failed("I can't search in the background here.")
     }
     public func safariLinks(onPage address: String) async throws -> [URL] {
         throw ActionError.failed("I can't read Safari's results here.")

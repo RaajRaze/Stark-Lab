@@ -531,6 +531,18 @@ content can try to mislead the model (prompt injection). That risk is reduced, n
 - "Done" in a reply is the model's word. It is told to look again and to say when it can't
   confirm, but the app does not check.
 
+## News, scores and prices
+
+4 December 2026, the user's choice over ChatGPT's web search and a SearXNG install.
+`Research/LiveLookup` (`LiveLookupResponder`) is called by `RoutingResponder` for the live
+information rule, with ChatGPT on or off; private questions never reach it. It opens
+`google.com/search` in Safari with activation off, marked with `starkid=`, reads that tab's text
+with a fixed script, closes only tabs carrying the mark (also on failure or Stop), and gives about
+3,000 characters to Apple's model, which has no tools. A bot check is reported, not got past.
+This replaces the earlier rule that such questions are declined. A reply of up to four words straight
+after a lookup ("India?") searches the first question again with those words added; without this the
+user got the previous answer repeated.
+
 ## Research in Safari
 
 Added 4 December 2026 (the user asked, with a five-tab cap). `Research/WebResearch`:
@@ -710,6 +722,9 @@ Animation layers.
   live site in another browser, signed out. If YouTube drops it, STARK picks nothing. With the
   mark, the app found results and pressed one three times (log). The quicker link reading and the
   title matching added next have not run in the app.
+- **News, scores and prices (added 4 December 2026).** Unit tested; the read and close scripts ran
+  on a real gold-price search (3 s, focus unchanged) and Apple's model answered from that page.
+  Not run inside the app: opening from STARK, its Safari permission, news and score questions.
 - **Netflix profile then play (added 4 December 2026).** Unit tested with a fake; the user then
   reported it worked in the app. Which path ran (profile screen or home screen) wasn't reported.
 - **Netflix play command (added 3 December 2026).** The user reported that "open Netflix and play
